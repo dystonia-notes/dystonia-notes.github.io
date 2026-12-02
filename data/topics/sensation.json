@@ -595,6 +595,67 @@
             }
           },
           "free": "https://www.mdsabstracts.org/abstract/intact-organization-of-tactile-space-in-isolated-focal-dystonia/"
+        },
+        {
+          "type": "paper",
+          "evidence": "strong",
+          "aspects": [
+            "cause"
+          ],
+          "title": "Intact finger representation within primary sensorimotor cortex of musician's dystonia",
+          "authors": "Sadnicka A, Wiestler T, Butler K, Altenmüller E, Edwards MJ, Ejaz N, Diedrichsen J",
+          "year": 2023,
+          "source": "Brain 146(4):1511–1522",
+          "url": "https://doi.org/10.1093/brain/awac356",
+          "note": {
+            "ko": "반대 증거: 뇌 영상에서 음악가 근긴장이상 환자의 손가락 지도는 건강한 음악가와 같았음",
+            "en": "Counter-evidence: in brain imaging, the finger map of musicians with dystonia matched that of healthy musicians"
+          },
+          "detail": {
+            "ko": {
+              "basis": "초록을 기준으로 정리",
+              "sections": [
+                [
+                  "무엇을 했나",
+                  "음악가 근긴장이상이 '뇌 속 손가락 지도가 뭉개져서' 생긴다는 생각을 직접 확인하려 했다. 피아노 건반처럼 생긴 장치로 손가락을 수동으로 들어 올리거나 직접 누르게 하면서 뇌 영상(fMRI)을 찍고, 환자 음악가와 건강한 음악가의 일차 감각운동피질 손가락 표상을 비교했다. 지도의 위치·넓이 같은 단순한 공간 지표와 함께, 손가락끼리 얼마나 구별되는지를 보는 패턴 분석도 썼다."
+                ],
+                [
+                  "무엇이 나왔나",
+                  "단순한 공간 지표는 손가락별 표상을 안정적으로 잡아내지 못했고, 패턴 분석이 더 믿을 만했다. 그 패턴 분석에서 손가락 사이의 구별 정도는 두 집단이 같았고, 지도가 넓어지거나 자리가 옮겨진 흔적도 없었다."
+                ],
+                [
+                  "이 주제에서의 의미",
+                  "위의 1998~2012년 연구들과 반대 방향의 증거다. 저자들은 일차 감각운동피질의 손가락 지도 자체는 온전하며, 문제는 기술을 저장하고 조합하는 더 높은 단계에 있을 수 있다고 보았다. 위의 2020년 학회 초록이 행동 검사로 보인 결과를, 이번에는 뇌 영상으로 음악가에게서 보여 준 셈이다."
+                ],
+                [
+                  "한계·주의",
+                  "표본이 작다(초록 기준 환자 9명, 건강한 음악가 9명; 본문 방법 부분에는 분석 인원이 환자 9명, 대조 8명으로 적혀 있다). 예전 연구들과 측정 방법이 달라서, 결과 차이가 방법 차이에서 왔을 가능성도 열어 둬야 한다."
+                ]
+              ]
+            },
+            "en": {
+              "basis": "Summarised from the abstract",
+              "sections": [
+                [
+                  "What they did",
+                  "The study set out to test directly whether musician's dystonia comes from a blurred finger map in the brain. Using a piano-like device that either lifted the fingers passively or had participants press, the authors scanned musicians with and without dystonia with fMRI and compared finger representations in primary sensorimotor cortex. Alongside simple spatial measures such as location and extent, they used pattern analysis of how distinct each finger's activity was."
+                ],
+                [
+                  "What they found",
+                  "Simple spatial measures did not capture finger-specific representations reliably; the pattern analysis did better. In that analysis, how distinct the fingers were from each other was the same in both groups, and there was no sign of an enlarged or shifted map."
+                ],
+                [
+                  "Why it matters here",
+                  "Evidence pointing the other way from the 1998–2012 studies above. The authors conclude that the finger map in primary sensorimotor cortex is intact, and that the problem may lie at a higher level where skills are stored and assembled. It shows in musicians, with imaging, what the 2020 conference abstract above showed with a behavioural test."
+                ],
+                [
+                  "Limits and cautions",
+                  "A small sample (nine patients and nine healthy musicians in the abstract; the methods report nine patients and eight controls analysed). Methods differ from the earlier studies, so some of the difference in results could come from method."
+                ]
+              ]
+            }
+          },
+          "free": "https://academic.oup.com/brain/article/146/4/1511/6726536"
         }
       ],
       "figure": {
