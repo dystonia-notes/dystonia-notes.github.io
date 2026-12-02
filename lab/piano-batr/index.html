@@ -312,11 +312,12 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="scroll"><table id="histTable"></table></div>
       <div class="blk"><h3>증상 발현 구간 (전체 세션 누적, 앞 손가락 → 뒤 손가락)</h3><div id="symAll"></div></div>
       <div class="btnrow">
+        <button class="btn" id="btnShare" type="button">드라이브 등으로 보내기</button>
         <button class="btn" id="btnExport" type="button">기록 파일 내려받기</button>
         <button class="btn" id="btnImport" type="button">기록 파일 불러오기</button>
-        <input type="file" id="fileIn" accept=".json,application/json" hidden>
+        <input type="file" id="fileIn" accept=".json,.txt,application/json,text/plain" hidden>
       </div>
-      <p class="note" id="fileMsg">기록과 세팅은 이 폰의 이 브라우저에 저장돼. 내려받은 파일을 드라이브에 두면 백업이 되고, 다른 기기에서 불러오면 합쳐져.</p>
+      <p class="note" id="fileMsg">기록과 세팅은 이 폰의 이 브라우저에 저장돼. 「드라이브 등으로 보내기」나 내려받은 파일을 드라이브에 두면 백업이 되고, 다른 기기에서 불러오면 합쳐져.</p>
     </section>
   </main>
 </div>
@@ -489,7 +490,7 @@ function judge(feat, tpls, expect){
 <script>
 (function(){
 "use strict";
-const APP_V = 3;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 4;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -1122,6 +1123,17 @@ $('btnExport').addEventListener('click', () => {
   try{ const d = new Date(), name = 'batr_피아노_기록_' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) + '.json', url = URL.createObjectURL(new Blob([JSON.stringify(snapshot())], {type:'application/json'}));
     const a = el('a', {href:url, download:name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); $('fileMsg').textContent = name + ' 으로 내려받았어(다운로드 폴더). 세션 ' + sessions.length + '개와 세팅이 들어 있어.'; }
   catch(e){ $('fileMsg').textContent = '파일 저장이 막혔어.'; }
+});
+/* 보내기(v0.04부터): 안드로이드 공유 창으로 기록 파일을 드라이브 같은 앱에 바로 넘긴다. 브라우저가 json 파일 공유를 받아 주지 않으면 같은 내용을 txt로 보낸다 */
+$('btnShare').addEventListener('click', async () => {
+  const d = new Date(), base = 'batr_피아노_기록_' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()), text = JSON.stringify(snapshot());
+  let file = null;
+  try{
+    if (navigator.canShare && navigator.share) for (const [ext, type] of [['.json','application/json'], ['.txt','text/plain']]){ const f = new File([text], base + ext, {type}); if (navigator.canShare({files:[f]})){ file = f; break; } }
+  }catch(e){ file = null; }
+  if (!file){ $('fileMsg').textContent = '이 브라우저는 파일 보내기를 지원하지 않아. 「기록 파일 내려받기」로 받은 뒤 옮겨 줘.'; return; }
+  try{ await navigator.share({files:[file], title:'피아노 BATR 기록'}); $('fileMsg').textContent = file.name + ' 을 공유 창으로 넘겼어. 세션 ' + sessions.length + '개와 세팅이 들어 있어.'; }
+  catch(e){ $('fileMsg').textContent = e && e.name === 'AbortError' ? '보내기를 취소했어.' : '보내지 못했어. 「기록 파일 내려받기」를 써 줘.'; }
 });
 $('btnImport').addEventListener('click', () => $('fileIn').click());
 $('fileIn').addEventListener('change', async () => {
