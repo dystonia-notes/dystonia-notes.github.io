@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>피아노 음 인식 시험</title>
+<style>
+:root{
+  /* 배치: 폰 세로 한 줄. 위에서부터 상태 → 지금 들린 음 → 조절 → 기록. 훈련 도구를 만들기 전에 인식이 되는지만 보는 페이지 */
+  --bg:#edf0f1; --surface:#f9fbfa; --raise:#ffffff; --ink:#17232b; --muted:#5a6a72; --line:#ccd5d8;
+  --accent:#1d4558; --on-accent:#ffffff; --good:#1f7a4d; --bad:#b3261e; --warn:#9a6200;
+  --font:system-ui,"Noto Sans KR","Malgun Gothic",sans-serif; --mono:ui-monospace,"Roboto Mono",Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10181c; --surface:#182327; --raise:#1f2c31; --ink:#e3ebea; --muted:#93a4a8; --line:#2c3b41;
+    --accent:#9fd0e0; --on-accent:#0e1a1f; --good:#6fcf97; --bad:#f2867c; --warn:#e3b35a; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10181c; --surface:#182327; --raise:#1f2c31; --ink:#e3ebea; --muted:#93a4a8; --line:#2c3b41;
+  --accent:#9fd0e0; --on-accent:#0e1a1f; --good:#6fcf97; --bad:#f2867c; --warn:#e3b35a; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:20px;margin:0}
+h2{font-size:14px;margin:0;color:var(--muted);font-weight:600}
+p{margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.muted{color:var(--muted);font-size:14px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);border-radius:8px;padding:12px 18px;font-weight:700;font-size:17px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line);font-weight:500;font-size:15px;padding:9px 14px}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+dl.env{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px}
+dl.env dt{color:var(--muted)}
+dl.env dd{margin:0;overflow-wrap:anywhere}
+.ok{color:var(--good);font-weight:600} .no{color:var(--bad);font-weight:600} .mid{color:var(--warn);font-weight:600}
+.now{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.now .note{font-size:56px;font-weight:700;line-height:1.1;font-family:var(--mono)}
+.now .sub{font-size:15px;color:var(--muted);text-align:right}
+.meter{height:12px;background:var(--line);border-radius:6px;position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:6px}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--bad)}
+label.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+label.sl input{grid-column:1 / -1;width:100%;accent-color:var(--accent)}
+label.sl output{font-family:var(--mono)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--muted);font-size:12.5px}
+th:nth-child(2),td:nth-child(2){text-align:left}
+td{font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.lowc{color:var(--warn)}
+.scroll{max-height:46vh;overflow:auto}
+textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:8px;background:var(--raise);color:var(--ink);padding:8px}
+ol{margin:0;padding-left:20px;font-size:14.5px}
+ol li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>피아노 음 인식 시험</h1>
+  <p class="muted">폰 마이크로 피아노 음을 얼마나 잘 잡는지 보는 페이지야. 폰을 악보대나 피아노 위에 두고, 조용한 상태에서 해 줘. 소리는 폰 안에서만 처리되고 어디로도 보내지 않아.</p>
+
+  <section class="card" aria-label="상태">
+    <h2>1. 이 페이지에서 마이크를 쓸 수 있는지</h2>
+    <dl class="env">
+      <dt>열린 방식</dt><dd id="eScheme">–</dd>
+      <dt>안전한 주소</dt><dd id="eSecure">–</dd>
+      <dt>마이크 기능</dt><dd id="eApi">–</dd>
+      <dt>마이크 상태</dt><dd id="eMic">아직 안 켬</dd>
+      <dt>자동 보정</dt><dd id="eProc">–</dd>
+      <dt>처리 방식</dt><dd id="eEngine">–</dd>
+    </dl>
+    <div class="row">
+      <button class="btn" id="btnStart" type="button">마이크 켜기</button>
+      <button class="btn ghost" id="btnStop" type="button" hidden>끄기</button>
+    </div>
+    <p class="muted" id="hint"></p>
+  </section>
+
+  <section class="card" aria-label="지금 들린 음">
+    <h2>2. 지금 들린 음</h2>
+    <div class="now">
+      <div class="note" id="nowNote">–</div>
+      <div class="sub"><div id="nowKo">&nbsp;</div><div id="nowGap" class="num">&nbsp;</div></div>
+    </div>
+    <div class="meter" title="입력 음량"><i id="lvl"></i><b id="gateMark"></b></div>
+    <p class="muted">막대는 입력 음량, 빨간 선은 "이보다 작으면 무시" 기준이야.</p>
+    <label class="sl" for="sens"><span>타건 감도 (높을수록 약한 타건도 잡음)</span><output id="sensOut" for="sens">5</output>
+      <input type="range" id="sens" min="1" max="9" step="1" value="5"></label>
+    <label class="sl" for="gate"><span>무시할 음량 기준</span><output id="gateOut" for="gate">-50 dB</output>
+      <input type="range" id="gate" min="-70" max="-25" step="1" value="-50"></label>
+  </section>
+
+  <section class="card" aria-label="해 볼 것">
+    <h2>3. 이렇게 쳐 봐</h2>
+    <ol>
+      <li>가운데 도부터 도레미파솔을 한 음씩 천천히(1초에 한 음) 두 번</li>
+      <li>같은 구간을 조금 빠르게(1초에 두세 음), 손가락을 떼면서</li>
+      <li>같은 구간을 레가토로(앞 음을 누른 채 다음 음)</li>
+      <li>약지·소지로 파솔파솔을 여덟 번</li>
+      <li>같은 음(솔)을 다섯 번 연타</li>
+      <li>두 옥타브 아래 도, 두 옥타브 위 도를 각각 세 번</li>
+    </ol>
+    <p class="muted">단계가 바뀔 때 "구간 표시"를 누르면 기록에 선이 그어져. 다 치고 나서 아래 기록을 복사해 Claude에게 붙여 주면 돼.</p>
+    <div class="row"><button class="btn ghost" id="btnMark" type="button">구간 표시</button><button class="btn ghost" id="btnClear" type="button">기록 지우기</button></div>
+    <div class="row"><button class="btn ghost" id="btnRec" type="button" disabled>녹음 시작</button><span class="muted" id="recMsg"></span></div>
+    <p class="muted">가능하면 녹음도 켜고 쳐 줘. 폰에 들어온 소리가 그대로 WAV 파일로 저장돼서, 그걸 받으면 네 피아노 소리에 맞춰 인식을 다듬을 수 있어.</p>
+  </section>
+
+  <section class="card" aria-label="기록">
+    <h2>4. 기록 <span id="count" class="num"></span></h2>
+    <div class="scroll"><table id="log"><tr><th>#</th><th>음</th><th>앞 음과 간격</th><th>음량</th><th>확신</th></tr></table></div>
+    <div class="row"><button class="btn ghost" id="btnCopy" type="button">기록 복사</button><span class="muted" id="copyMsg"></span></div>
+    <textarea id="out" readonly aria-label="복사용 기록"></textarea>
+    <p class="muted">복사 버튼이 안 되면 위 칸을 길게 눌러 전체 선택 후 복사해 줘.</p>
+  </section>
+</div>
+
+<script id="dsp">
+/* ===== DSP START (화면과 무관한 계산부: 시험용으로 따로 돌릴 수 있게 분리) ===== */
+function makeFFT(n){
+  const levels = Math.round(Math.log2(n)), cos = new Float64Array(n/2), sin = new Float64Array(n/2), rev = new Uint32Array(n);
+  for (let i = 0; i < n/2; i++){ cos[i] = Math.cos(2*Math.PI*i/n); sin[i] = Math.sin(2*Math.PI*i/n); }
+  for (let i = 0; i < n; i++){ let r = 0; for (let b = 0; b < levels; b++) r |= ((i >> b) & 1) << (levels-1-b); rev[i] = r >>> 0; }
+  return function(re, im){
+    for (let i = 0; i < n; i++){ const j = rev[i]; if (j > i){ let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= n; size <<= 1){
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) for (let j = i, k = 0; j < i + half; j++, k += step){
+        const tr = re[j+half]*cos[k] + im[j+half]*sin[k], ti = -re[j+half]*sin[k] + im[j+half]*cos[k];
+        re[j+half] = re[j] - tr; im[j+half] = im[j] - ti; re[j] += tr; im[j] += ti;
+      }
+    }
+  };
+}
+const NOTE_EN = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const NOTE_KO = ['도','도#','레','레#','미','파','파#','솔','솔#','라','라#','시'];
+function noteName(m){ return NOTE_EN[m % 12] + (Math.floor(m/12) - 1); }
+function noteKo(m){ return NOTE_KO[m % 12] + (Math.floor(m/12) - 1); }
+
+/* 타건 시점은 소리 스펙트럼이 갑자기 늘어나는 순간(스펙트럼 플럭스)으로, 음 높이는 타건 직후와 직전 스펙트럼의 차이에서
+   배음 줄(1배, 2배, 3배…)이 가장 잘 맞는 건반으로 정한다. 직전을 빼는 이유: 앞 음이 아직 울리고 있어도 새로 생긴 음만 보려고.
+   시간은 전부 오디오 표본 개수로 센다(화면 타이머의 흔들림과 무관). */
+function NoteDetector(fs, onNote){
+  const H = 256, N = 1024, W = 4096, P = 16384;
+  const PRE = Math.round(0.02 * fs), GAP = Math.round(0.006 * fs), REFR = Math.round(0.07 * fs);
+  const ringLen = 1 << Math.ceil(Math.log2(fs * 3)), mask = ringLen - 1, ring = new Float32Array(ringLen);
+  const fftN = makeFFT(N), fftP = makeFFT(P);
+  const winN = new Float64Array(N), winW = new Float64Array(W);
+  for (let i = 0; i < N; i++) winN[i] = 0.5 - 0.5*Math.cos(2*Math.PI*i/(N-1));
+  for (let i = 0; i < W; i++) winW[i] = 0.5 - 0.5*Math.cos(2*Math.PI*i/(W-1));
+  const kLo = Math.max(2, Math.round(80 * N / fs)), kHi = Math.min(N/2 - 1, Math.round(6000 * N / fs));
+  const re = new Float64Array(N), im = new Float64Array(N), prevL = new Float64Array(N/2);
+  const reP = new Float64Array(P), imP = new Float64Array(P);
+  const LAG = 3, flux = [], lvl = [], ends = [];   // 최근 프레임들의 플럭스, 음량(dB), 프레임 끝 표본 번호
+  let n = 0, nextEnd = N, lastOnset = -1e9, pending = [], frames = 0;
+  const self = this;
+  this.sens = 5; this.gateDb = -50;  this.levelDb = -100; this.minMidi = 28; this.maxMidi = 100;
+
+  function spectrum(start, out){   // start부터 W개 표본의 크기 스펙트럼(P점으로 0 채움)
+    let e = 0;
+    for (let i = 0; i < W; i++){ const v = ring[(start + i) & mask]; e += v*v; reP[i] = v * winW[i]; imP[i] = 0; }
+    for (let i = W; i < P; i++){ reP[i] = 0; imP[i] = 0; }
+    fftP(reP, imP);
+    for (let k = 0; k < P/2; k++) out[k] = Math.hypot(reP[k], imP[k]);
+    return Math.sqrt(e / W);
+  }
+  const magA = new Float64Array(P/2), magB = new Float64Array(P/2), D = new Float64Array(P/2);
+  function pitch(s0, preDb){
+    const rmsA = spectrum(s0 + PRE, magA);
+    const bStart = s0 - GAP - W;
+    let rmsB = 0;
+    if (bStart >= 0 && n - bStart < ringLen) rmsB = spectrum(bStart, magB); else magB.fill(0);
+    const top = Math.min(P/2 - 2, Math.round(5200 * P / fs));
+    // 직전 구간(85ms)의 평균보다 타건 바로 앞 순간이 이미 작아져 있으면(앞 음을 뗐으면) 그만큼만 뺀다
+    const g = rmsB > 0 ? Math.min(1, Math.pow(10, (preDb - 20 * Math.log10(rmsB + 1e-9)) / 20)) : 0;
+    for (let k = 0; k <= top + 1; k++) D[k] = Math.max(0, magA[k] - g * magB[k]);
+    // 잡음 바닥: 차이 스펙트럼의 중앙값 근처를 빼서, 배음이 많은 낮은 건반 후보가 잡음만으로 점수를 얻지 않게 한다
+    const samp = []; for (let k = Math.round(60*P/fs); k <= top; k += 7) samp.push(D[k]); samp.sort((a,b)=>a-b);
+    const floor = samp[Math.floor(samp.length * 0.6)] * 2.5;
+    let eD = 0, eA = 0; for (let k = Math.round(60*P/fs); k <= top; k++){ eD += D[k]*D[k]; eA += magA[k]*magA[k]; }
+    const fresh = eA > 0 ? eD / eA : 0;              // 타건 뒤 소리 중 '새로 생긴' 몫
+    const r = rank(D, top, floor);
+    return {midi: r.best, conf: r.conf, fresh, db: 20 * Math.log10(rmsA + 1e-9), prevDb: 20 * Math.log10(rmsB + 1e-9)};
+  }
+  function rank(S, top, floor){
+    let best = -1, bestS = 0, second = 0;
+    const scores = {};
+    for (let m = self.minMidi; m <= self.maxMidi; m++){
+      const f0 = 440 * Math.pow(2, (m - 69) / 12); let s = 0, w = 1;
+      for (let h = 1; h <= 8; h++, w *= 0.84){
+        const fh = h * f0; if (fh > 5000) break;
+        // 피아노 현은 높은 배음이 조금씩 높게 울리므로(비조화성) 위쪽으로 더 넓게 찾는다
+        const lo = Math.max(1, Math.floor(fh * Math.pow(2, -25/1200) * P / fs)), hi = Math.min(top, Math.ceil(fh * Math.pow(2, (25 + 7*h)/1200) * P / fs));
+        let pk = 0; for (let k = lo; k <= hi; k++) if (S[k] > pk) pk = S[k];
+        pk -= floor; if (pk > 0) s += w * Math.sqrt(pk);
+      }
+      scores[m] = s;
+      if (s > bestS){ bestS = s; best = m; }
+    }
+    for (const k in scores){ const m = +k, d = Math.abs(m - best); if (d !== 0 && d !== 12 && d !== 24 && d !== 19 && scores[m] > second) second = scores[m]; }
+    return {best, conf: bestS > 0 ? Math.max(0, Math.min(1, (bestS - second) / bestS)) : 0};
+  }
+  function frame(){
+    const end = nextEnd, start = end - N;
+    for (let i = 0; i < N; i++){ re[i] = ring[(start + i) & mask] * winN[i]; im[i] = 0; }
+    fftN(re, im);
+    let f = 0;
+    for (let k = kLo; k <= kHi; k++){ const L = Math.log1p(Math.hypot(re[k], im[k])); const d = L - prevL[k]; if (d > 0) f += d; prevL[k] = L; }
+    let e = 0; for (let i = end - H; i < end; i++){ const v = ring[i & mask]; e += v*v; }
+    const db = 10 * Math.log10(e / H + 1e-12);
+    self.levelDb = db;
+    flux.push(frames ? f : 0); lvl.push(db); ends.push(end); frames++;
+    if (flux.length > 120){ flux.shift(); lvl.shift(); ends.shift(); }
+    const c = flux.length - 1 - LAG;   // 양옆 3프레임을 본 뒤에 판정
+    if (c < LAG) return;
+    const fc = flux[c];
+    for (let j = c - LAG; j <= c + LAG; j++) if (j !== c && flux[j] > fc) return;
+    const hist = flux.slice(Math.max(0, c - 60), c).sort((a,b)=>a-b), med = hist.length ? hist[Math.floor(hist.length/2)] : 0;
+    const k = 10 - self.sens;                         // 감도 1(둔함)~9(예민)
+    if (fc < 0.6 * k + med * (1 + 0.22 * k)) return;
+    let mx = -200; for (let j = c; j <= c + LAG; j++) if (lvl[j] > mx) mx = lvl[j];
+    if (mx < self.gateDb) return;
+    let before = 0, nb = 0; for (let j = Math.max(0, c - 5); j <= c - 2; j++){ before += lvl[j]; nb++; }
+    const rise = nb ? mx - before / nb : 99;
+    const preDb = c >= 2 ? lvl[c-2] : -120;          // 타건 바로 앞(약 5~10ms 전)의 음량
+    const s0 = ends[c] - H;
+    if (s0 - lastOnset < REFR) return;
+    if (pending.length) pending[pending.length-1].next = s0;
+    lastOnset = s0; pending.push({s0, next: null, rise, preDb});
+  }
+  this.feed = function(block){
+    for (let i = 0; i < block.length; i++){
+      ring[n & mask] = block[i]; n++;
+      if (n >= nextEnd){ frame(); nextEnd += H; }
+    }
+    while (pending.length && n >= pending[0].s0 + PRE + W){
+      const p = pending.shift(), r = pitch(p.s0, p.preDb);
+      // 새로 생긴 소리가 거의 없으면 타건이 아니라 건반을 떼는 소리·잔향 변화일 가능성이 높다: '약함'으로 표시만 하고 넘긴다
+      r.drop = r.db - p.preDb;
+      const weak = r.fresh < 0.28 / (1 + 0.5 * self.sens);   // 감도 5에서 0.08
+      onNote({t: p.s0 / fs, midi: r.midi, conf: r.conf, db: r.db, prevDb: r.prevDb, weak, rise: p.rise, fresh: r.fresh, drop: r.drop, crowded: p.next != null && p.next < p.s0 + PRE + W});
+    }
+  };
+  this.samples = () => n;
+}
+/* ===== DSP END ===== */
+</script>
+
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function setStat(id, text, cls){ const e = $(id); e.textContent = text; e.className = cls || ''; }
+
+/* 환경 표시 */
+const scheme = location.protocol.replace(':','');
+const schemeName = {file:'폰에 저장된 파일을 직접 엶 (file)', content:'폰에 저장된 파일을 직접 엶 (content)', https:'https 주소', http:'http 주소'}[scheme] || scheme;
+setStat('eScheme', schemeName);
+setStat('eSecure', window.isSecureContext ? '예' : '아니오', window.isSecureContext ? 'ok' : 'no');
+const hasApi = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+setStat('eApi', hasApi ? '있음' : '없음 (이 방식으로는 마이크를 못 씀)', hasApi ? 'ok' : 'no');
+if (!hasApi){
+  $('hint').textContent = scheme === 'content'
+    ? '파일 앱에서 연 방식으로는 마이크가 막혀 있어. 크롬 주소창에 file:///sdcard/Download/ 를 입력하고 목록에서 이 파일을 눌러 다시 열어 봐. 그래도 안 되면 https 주소에 올려야 해.'
+    : '이 방식으로는 마이크가 막혀 있어. https 주소에 올려야 해.';
+}
+
+let ctx = null, stream = null, det = null, node = null, src = null, wake = null, running = false;
+const notes = [];   // {i, t, midi, conf, db, gap, crowded} 또는 {mark:true}
+let lastT = null, count = 0;
+let recOn = false, recChunks = [], recLen = 0, recFs = 48000; const REC_MAX_S = 120;
+function feedAudio(block){
+  if (recOn){ if (recLen < REC_MAX_S * recFs){ recChunks.push(new Float32Array(block)); recLen += block.length; } else stopRec(true); }
+  det.feed(block);
+}
+
+function fmtGap(ms){ return ms == null ? '–' : Math.round(ms) + ' ms'; }
+function addNote(ev){
+  if (ev.weak){   // 타건이 아닐 가능성이 높은 소리: 기록에는 남기되 간격 계산에는 넣지 않는다
+    notes.push({weak:true, t:ev.t, midi:ev.midi, db:ev.db, fresh:ev.fresh, drop:ev.drop});
+    const tr = el('tr'); tr.style.opacity = '.5'; tr.append(el('td', null, '·'), el('td', null, (ev.midi >= 0 ? noteName(ev.midi) : '?') + ' 약함'), el('td', null, '무시'), el('td', null, Math.round(ev.db) + ' dB'), el('td', null, ''));
+    $('log').rows[0].after(tr); refreshOut(); return;
+  }
+  count++;
+  const gap = lastT == null ? null : (ev.t - lastT) * 1000; lastT = ev.t;
+  const rec = {i:count, t:ev.t, midi:ev.midi, conf:ev.conf, db:ev.db, gap, crowded:ev.crowded, fresh:ev.fresh, drop:ev.drop};
+  notes.push(rec);
+  $('nowNote').textContent = ev.midi >= 0 ? noteName(ev.midi) : '?';
+  $('nowKo').textContent = ev.midi >= 0 ? noteKo(ev.midi) + ' · 확신 ' + Math.round(ev.conf*100) + '%' : '음 높이를 못 정함';
+  $('nowGap').textContent = gap == null ? '첫 음' : '앞 음에서 ' + fmtGap(gap);
+  const tr = el('tr');
+  tr.append(el('td', null, String(rec.i)), el('td', null, ev.midi >= 0 ? noteName(ev.midi) + ' ' + noteKo(ev.midi) : '?'), el('td', null, fmtGap(gap)),
+    el('td', null, Math.round(ev.db) + ' dB'), el('td', ev.conf < 0.25 ? 'lowc' : null, Math.round(ev.conf*100) + '%'));
+  const t = $('log'); t.rows[0].after(tr);
+  refreshOut();
+}
+function addMark(){
+  notes.push({mark:true}); lastT = null;
+  const tr = el('tr'); const td = el('td', null, '── 구간 ──'); td.colSpan = 5; td.style.textAlign = 'center'; td.style.color = 'var(--muted)'; tr.append(td);
+  $('log').rows[0].after(tr); refreshOut();
+}
+let envText = '';
+function refreshOut(){
+  $('count').textContent = count ? '· 음 ' + count + '개' : '';
+  const lines = ['[피아노 음 인식 시험]', envText, '감도 ' + $('sens').value + ', 음량 기준 ' + $('gate').value + ' dB', '# 음 간격ms 음량dB 확신% 새소리몫 음량변화dB (· = 타건이 아닌 것 같아 무시한 소리)'];
+  for (const r of notes){
+    if (r.mark){ lines.push('--- 구간 ---'); continue; }
+    if (r.weak){ lines.push(['·', r.midi >= 0 ? noteName(r.midi) : '?', '-', Math.round(r.db), '-', r.fresh.toFixed(2), r.drop.toFixed(1)].join(' ')); continue; }
+    lines.push([r.i, r.midi >= 0 ? noteName(r.midi) : '?', r.gap == null ? '-' : Math.round(r.gap), Math.round(r.db), Math.round(r.conf*100), r.fresh.toFixed(2), r.drop.toFixed(1)].join(' '));
+  }
+  $('out').value = lines.join('\n');
+}
+
+async function start(){
+  if (running) return;
+  if (!hasApi){ setStat('eMic', '이 방식으로는 못 켬', 'no'); return; }
+  setStat('eMic', '권한을 묻는 중…', 'mid');
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1}, video:false});
+  }catch(e){
+    const why = {NotAllowedError:'권한이 거부됨 (주소창 왼쪽 아이콘 → 권한에서 마이크를 허용해 줘)', NotFoundError:'마이크를 찾지 못함', NotReadableError:'다른 앱이 마이크를 쓰는 중', SecurityError:'이 방식으로는 마이크가 막혀 있음'}[e && e.name] || ((e && e.name) || '알 수 없는 오류');
+    setStat('eMic', '실패: ' + why, 'no'); return;
+  }
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC({latencyHint:'interactive'});
+    if (ctx.state === 'suspended') await ctx.resume();
+    const fs = ctx.sampleRate; recFs = fs;
+    det = new NoteDetector(fs, addNote); det.sens = +$('sens').value; det.gateDb = +$('gate').value;
+    src = ctx.createMediaStreamSource(stream);
+    const mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination);
+    let engine = '';
+    try{
+      if (!ctx.audioWorklet) throw new Error('no worklet');
+      const code = 'class Tap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("tap",Tap);';
+      const url = URL.createObjectURL(new Blob([code], {type:'application/javascript'}));
+      await ctx.audioWorklet.addModule(url);
+      node = new AudioWorkletNode(ctx, 'tap', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
+      node.port.onmessage = e => { if (det) feedAudio(e.data); };
+      engine = '별도 스레드';
+    }catch(e){
+      node = ctx.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = e => { if (det) feedAudio(e.inputBuffer.getChannelData(0)); };
+      engine = '기본 방식';
+    }
+    src.connect(node); node.connect(mute);
+    const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
+    const on = ['echoCancellation','noiseSuppression','autoGainControl'].filter(k => st[k] === true);
+    const names = {echoCancellation:'울림 제거', noiseSuppression:'소음 제거', autoGainControl:'음량 자동 조절'};
+    const unknown = st.echoCancellation === undefined && st.noiseSuppression === undefined && st.autoGainControl === undefined;
+    setStat('eProc', unknown ? '확인 불가' : on.length ? '안 꺼짐: ' + on.map(k => names[k]).join(', ') : '모두 꺼짐', unknown ? 'mid' : on.length ? 'mid' : 'ok');
+    setStat('eEngine', engine + ' · ' + fs + ' Hz');
+    setStat('eMic', '켜짐', 'ok');
+    envText = '방식 ' + scheme + ', 안전 ' + (window.isSecureContext ? 'Y' : 'N') + ', ' + fs + ' Hz, ' + engine + ', 자동보정 ' + (unknown ? '확인불가' : on.length ? on.join('+') : '꺼짐') + '\n' + navigator.userAgent;
+    running = true; $('btnStart').hidden = true; $('btnStop').hidden = false; $('hint').textContent = ''; $('btnRec').disabled = false;
+    try{ if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); }catch(e){}
+    refreshOut(); tick();
+  }catch(e){
+    setStat('eMic', '실패: 소리 처리를 시작하지 못함 (' + ((e && e.name) || '오류') + ')', 'no'); stop();
+  }
+}
+function stopRec(auto){
+  if (!recOn) return; recOn = false; $('btnRec').textContent = '녹음 시작';
+  if (!recLen){ $('recMsg').textContent = '녹음된 소리가 없어.'; return; }
+  // 16비트 WAV로 묶어서 내려받기
+  const buf = new ArrayBuffer(44 + recLen * 2), v = new DataView(buf); let o = 0;
+  const str = t => { for (let i = 0; i < t.length; i++) v.setUint8(o++, t.charCodeAt(i)); };
+  str('RIFF'); v.setUint32(o, 36 + recLen * 2, true); o += 4; str('WAVE'); str('fmt '); v.setUint32(o, 16, true); o += 4; v.setUint16(o, 1, true); o += 2; v.setUint16(o, 1, true); o += 2;
+  v.setUint32(o, recFs, true); o += 4; v.setUint32(o, recFs * 2, true); o += 4; v.setUint16(o, 2, true); o += 2; v.setUint16(o, 16, true); o += 2; str('data'); v.setUint32(o, recLen * 2, true); o += 4;
+  for (const c of recChunks) for (let i = 0; i < c.length; i++){ const x = Math.max(-1, Math.min(1, c[i])); v.setInt16(o, x < 0 ? x * 32768 : x * 32767, true); o += 2; }
+  const d = new Date(), p2 = n => String(n).padStart(2, '0'), name = 'piano_test_' + d.getFullYear() + p2(d.getMonth()+1) + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.wav';
+  const secs = Math.round(recLen / recFs); recChunks = []; recLen = 0;
+  try{ const url = URL.createObjectURL(new Blob([buf], {type:'audio/wav'})); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    $('recMsg').textContent = (auto ? '2분이 차서 멈췄어. ' : '') + secs + '초 분량을 ' + name + ' 으로 저장했어(다운로드 폴더).'; }
+  catch(e){ $('recMsg').textContent = '파일 저장이 막혔어.'; }
+}
+function stop(){
+  stopRec(false); running = false; $('btnRec').disabled = true;
+  try{ if (node){ node.disconnect(); if (node.port) node.port.onmessage = null; node.onaudioprocess = null; } }catch(e){}
+  try{ if (src) src.disconnect(); }catch(e){}
+  try{ if (stream) stream.getTracks().forEach(t => t.stop()); }catch(e){}
+  try{ if (ctx) ctx.close(); }catch(e){}
+  try{ if (wake) wake.release(); }catch(e){}
+  ctx = stream = det = node = src = wake = null;
+  $('btnStart').hidden = false; $('btnStop').hidden = true;
+  if ($('eMic').textContent === '켜짐') setStat('eMic', '꺼짐');
+  $('lvl').style.width = '0';
+}
+function dbToPct(db){ return Math.max(0, Math.min(100, (db + 80) / 80 * 100)); }
+function tick(){
+  if (!running || !det) return;
+  $('lvl').style.width = dbToPct(det.levelDb) + '%';
+  requestAnimationFrame(tick);
+}
+function syncSliders(){
+  $('sensOut').textContent = $('sens').value; $('gateOut').textContent = $('gate').value + ' dB';
+  $('gateMark').style.left = dbToPct(+$('gate').value) + '%';
+  if (det){ det.sens = +$('sens').value; det.gateDb = +$('gate').value; }
+}
+$('sens').addEventListener('input', syncSliders); $('gate').addEventListener('input', syncSliders);
+$('btnStart').addEventListener('click', start);
+$('btnStop').addEventListener('click', stop);
+$('btnMark').addEventListener('click', addMark);
+$('btnRec').addEventListener('click', () => {
+  if (!running) return;
+  if (recOn){ stopRec(false); return; }
+  recChunks = []; recLen = 0; recOn = true; $('btnRec').textContent = '녹음 멈추고 저장'; $('recMsg').textContent = '녹음 중… (최대 2분)';
+});
+$('btnClear').addEventListener('click', () => { notes.length = 0; count = 0; lastT = null; const t = $('log'); while (t.rows.length > 1) t.deleteRow(1); $('nowNote').textContent = '–'; $('nowKo').textContent = ' '; $('nowGap').textContent = ' '; refreshOut(); });
+$('btnCopy').addEventListener('click', async () => {
+  try{ await navigator.clipboard.writeText($('out').value); $('copyMsg').textContent = '복사했어.'; }
+  catch(e){ $('out').focus(); $('out').select(); $('copyMsg').textContent = '자동 복사가 막혔어. 아래 칸을 직접 복사해 줘.'; }
+});
+document.addEventListener('visibilitychange', async () => { if (running && document.visibilityState === 'visible'){ try{ if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); }catch(e){} } });
+syncSliders(); refreshOut();
+})();
+</script>
+</body>
+</html>
