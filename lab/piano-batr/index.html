@@ -92,6 +92,12 @@ button,select,input{font:inherit;color:inherit}
 @keyframes hit{0%{box-shadow:inset 0 0 0 5px var(--ok)}100%{}}
 .wk.wrong,.bk.wrong{animation:wrong .45s}
 @keyframes wrong{0%,60%{background:var(--bad);border-color:var(--bad)}100%{}}
+/* 훈련 중 새 건반 저장: 안내 글, 저장된 건반(초록)과 지금 누를 건반(주황) */
+.needmsg{font-size:17px;font-weight:600;text-align:center}
+.needmsg .dots{font-family:var(--mono);letter-spacing:3px}
+.kb .wk.saved{background:color-mix(in srgb,var(--ok) 22%,var(--key))}
+.kb .bk.saved{background:color-mix(in srgb,var(--ok) 55%,var(--key-black))}
+.kb .wk.calk,.kb .bk.calk{background:var(--f-ring);border-color:var(--f-ring);box-shadow:inset 0 0 0 3px var(--surface)}
 /* 세팅 화면의 건반: 저장됨·지금 차례·아직 */
 .kb.cal{flex:none;height:150px;cursor:pointer}
 .kb.cal .wk.saved{background:color-mix(in srgb,var(--ok) 22%,var(--key))}
@@ -236,6 +242,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <p class="note">건반 그림을 누르면 그 건반만 다시 세팅해. 초록은 저장된 건반, 주황은 지금 누를 건반이야.</p>
       <p class="warn" id="calWarn" hidden></p>
       <div class="btnrow">
+        <button class="btn" id="btnCalRest" type="button">남은 건반 세팅</button>
         <button class="btn" id="btnCalAll" type="button">구간 전체 다시 세팅</button>
         <button class="btn" id="btnCalStop" type="button" hidden>세팅 멈춤</button>
         <button class="btn primary" id="btnCalDone" type="button">훈련 화면으로</button>
@@ -244,7 +251,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="row"><label for="loSel">구간</label><div class="ctl"><select id="loSel"></select><select id="octSel"><option value="1">한 옥타브</option><option value="2">두 옥타브</option><option value="3">세 옥타브</option></select></div></div>
       <div class="row"><span id="micStat" class="muted">마이크: 꺼짐</span><button class="btn" id="btnMic" type="button">마이크 켜기</button></div>
       <div class="meter"><i id="lvl2"></i></div>
-      <p class="note">쓸 구간의 건반 소리를 검은 건반까지 한 번 저장해 두고, 훈련 때는 저장한 소리와 비교해서 맞는 건반인지 가려. 조율이 바뀌었거나 폰 자리를 옮겼으면 다시 세팅하면 돼. 한 번 저장한 건반은 구간을 바꿔도 남아 있어.</p>
+      <p class="note">건반 소리를 저장해 두고, 훈련 때는 저장한 소리와 비교해서 맞는 건반인지 가려. 훈련 중에 처음 나오는 건반은 그때 그 건반만 저장하니, 여기서 미리 다 해 둘 필요는 없어. 조율이 바뀌었거나 폰 자리를 옮겼으면 다시 세팅하면 돼. 한 번 저장한 건반은 구간을 바꿔도 남아 있어.</p>
     </section>
   </main>
 
@@ -482,7 +489,7 @@ function judge(feat, tpls, expect){
 <script>
 (function(){
 "use strict";
-const APP_V = 2;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 3;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -622,6 +629,7 @@ function showView(v){
   $('vTrain').hidden = v !== 'train'; $('vCal').hidden = v !== 'cal'; $('vSet').hidden = v !== 'set'; $('vLog').hidden = v !== 'log';
   $('navCal').setAttribute('aria-pressed', String(v === 'cal')); $('navSet').setAttribute('aria-pressed', String(v === 'set')); $('navLog').setAttribute('aria-pressed', String(v === 'log'));
   if (v !== 'cal'){ calQ = []; calHits = []; }
+  if (v !== 'train' && phase === 'ready'){ phase = 'idle'; need = []; }
   if (v === 'cal') renderCal();
   if (v === 'log') renderHistory();
   if (v === 'train') renderTrain();
@@ -629,9 +637,29 @@ function showView(v){
 
 /* ───────── 세팅: 건반마다 서로 닮은 타건 2번을 모아 평균을 저장 ───────── */
 const CAL_N = 2, CAL_SAME = 0.6, CAL_OTHER = 0.75;
-let calQ = [], calHits = [], calLastT = -1, calMsg = '', calTotal = 0, calRej = {}, calMap = {};
+let calQ = [], calHits = [], calMsg = '', calTotal = 0, calMap = {};
 const calKey = () => calQ.length ? calQ[0] : -1;
-function calStart(list){ calQ = list.slice(); calTotal = calQ.length; calHits = []; calMsg = ''; calRej = {}; renderCal(); }
+function calStart(list){ calQ = list.slice(); calTotal = calQ.length; calSt = {hits:[], rej:{}, lastT:-1}; calHits = calSt.hits; calMsg = ''; renderCal(); }
+/* 한 건반의 소리 모으기(세팅 화면과 훈련 중 저장이 같이 쓴다). st = {hits, rej, lastT}. 돌려주는 것: null(무시) | {done} | {msg} */
+function calFeed(m, st, ev){
+  if (ev.weak || ev.t - st.lastT < 0.25) return null;   // 건반을 뗄 때 생기는 잔향 변화가 한 번 더 잡히는 것을 막는다
+  st.lastT = ev.t; st.hits.push({feat:ev.feat, midi:ev.midi});
+  if (st.hits.length < CAL_N) return {msg:''};
+  let grp = null;
+  for (const h of st.hits){ const g = st.hits.filter(x => featSim(x.feat, h.feat) >= CAL_SAME); if (!grp || g.length > grp.length) grp = g; }
+  if (grp.length >= CAL_N){
+    const t = featMean(grp.map(h => h.feat));
+    // 이미 저장된 다른 건반과 너무 닮았으면 건반을 잘못 누른 것으로 보고 한 번은 되묻는다(두 번째에는 받아들임)
+    let ob = -1, os = 0; for (let i = 0; i < tpls.length; i++) if (tpls[i] && cfg.lo + i !== m){ const x = featSim(t, tpls[i]); if (x > os){ os = x; ob = cfg.lo + i; } }
+    if (os >= CAL_OTHER && !st.rej[m]){ st.rej[m] = 1; st.hits = []; return {msg:'방금 소리는 ' + noteKo(ob) + ' 건반과 같게 들렸어. ' + noteKo(m) + ' 건반이 맞으면 한 번 더 눌러 줘.'}; }
+    const cnt = {}; for (const h of grp) cnt[h.midi] = (cnt[h.midi] || 0) + 1;
+    cal.keys[m] = {tpl:featPack(t), ts:Date.now(), heard:+Object.keys(cnt).sort((x,y) => cnt[y] - cnt[x])[0]};
+    loadTpls(); save(); st.hits = []; return {done:true};
+  }
+  if (st.hits.length >= 4){ st.hits = []; return {msg:'소리가 서로 달랐어. 같은 건반을 한 번씩 또렷하게 눌러 줘.'}; }
+  return {msg:''};
+}
+let calSt = {hits:[], rej:{}, lastT:-1};
 function calEvent(ev){
   if (ev.weak) return;
   const m = calKey();
@@ -642,39 +670,22 @@ function calEvent(ev){
     const k = calMap[cfg.lo + b]; if (ok && k){ k.classList.remove('heardk'); void k.offsetWidth; k.classList.add('heardk'); }
     return;
   }
-  if (ev.t - calLastT < 0.25) return;   // 건반을 뗄 때 생기는 잔향 변화가 한 번 더 잡히는 것을 막는다
-  calLastT = ev.t; calHits.push({feat:ev.feat, midi:ev.midi}); calMsg = '';
-  if (calHits.length >= CAL_N){
-    let grp = null;
-    for (const h of calHits){ const g = calHits.filter(x => featSim(x.feat, h.feat) >= CAL_SAME); if (!grp || g.length > grp.length) grp = g; }
-    if (grp.length >= CAL_N){
-      const t = featMean(grp.map(h => h.feat));
-      // 이미 저장된 다른 건반과 너무 닮았으면 건반을 잘못 누른 것으로 보고 한 번은 되묻는다(두 번째에는 받아들임)
-      let ob = -1, os = 0; for (let i = 0; i < tpls.length; i++) if (tpls[i] && cfg.lo + i !== m){ const s = featSim(t, tpls[i]); if (s > os){ os = s; ob = cfg.lo + i; } }
-      if (os >= CAL_OTHER && !calRej[m]){ calRej[m] = 1; calHits = []; calMsg = '방금 소리는 ' + noteKo(ob) + ' 건반과 같게 들렸어. ' + noteKo(m) + ' 건반이 맞으면 한 번 더 눌러 줘.'; }
-      else calCommit(m, t, grp);
-    } else if (calHits.length >= 4){ calHits = []; calMsg = '소리가 서로 달랐어. 같은 건반을 한 번씩 또렷하게 눌러 줘.'; }
-  }
-  renderCal();
-}
-function calCommit(m, t, grp){
-  const cnt = {}; for (const h of grp) cnt[h.midi] = (cnt[h.midi] || 0) + 1;
-  cal.keys[m] = {tpl:featPack(t), ts:Date.now(), heard:+Object.keys(cnt).sort((a,b) => cnt[b] - cnt[a])[0]};
-  loadTpls(); save(); calQ.shift(); calHits = [];
-  if (calReady() && (phase === 'idle' || phase === 'done')) newQueue();
+  const r = calFeed(m, calSt, ev); if (!r) return;
+  calMsg = r.msg || ''; if (r.done) calQ.shift();
+  calHits = calSt.hits; renderCal();
 }
 function renderCal(){
   calMap = drawKb($('calKb')); const m = calKey();
   for (let k = cfg.lo; k <= hi(); k++){ const e = calMap[k]; if (!e) continue; if (k === m) e.classList.add('active'); else if (tpls[k - cfg.lo]) e.classList.add('saved'); }
   const miss = missing();
   $('calNow').textContent = m >= 0 ? '지금: ' + noteKo(m) + (isWhite(m) ? '' : ' (검은 건반)') + ' 건반을 보통 세기로 ' + CAL_N + '번, 한 번씩 끊어서 눌러 줘.  ' + '●'.repeat(Math.min(calHits.length, CAL_N)) + '○'.repeat(Math.max(0, CAL_N - calHits.length)) + '   (' + (calTotal - calQ.length + 1) + ' / ' + calTotal + ')'
-    : calReady() ? '이 구간의 건반 ' + tpls.length + '개가 모두 저장됐어.' : micOn ? '저장 안 된 건반이 ' + miss.length + '개 남았어. 건반 그림을 누르거나 전체 세팅을 눌러 줘.' : '마이크를 켜면 저장 안 된 건반부터 차례로 세팅해.';
+    : calReady() ? '이 구간의 건반 ' + tpls.length + '개가 모두 저장됐어.' : '저장 안 된 건반이 ' + miss.length + '개 있어. 훈련 중에 처음 나올 때 그 건반만 저장하니 그냥 둬도 돼.';
   let newest = 0, oldest = Infinity; for (let k = cfg.lo; k <= hi(); k++){ const c = cal.keys[k]; if (c && c.ts){ newest = Math.max(newest, c.ts); oldest = Math.min(oldest, c.ts); } }
   $('calWhen').textContent = newest ? '세팅한 때 ' + (fmtDate(oldest) === fmtDate(newest) ? fmtDate(newest) : fmtDate(oldest) + ' ~ ' + fmtDate(newest)) : '';
   $('calWarn').hidden = !calMsg; $('calWarn').textContent = calMsg;
-  $('btnMic').hidden = micOn; $('btnCalDone').disabled = !calReady(); $('btnCalStop').hidden = m < 0;
+  $('btnMic').hidden = micOn; $('btnCalRest').hidden = !miss.length || m >= 0; $('btnCalStop').hidden = m < 0;
 }
-function calAuto(){ if (!micOn) return; if (!calReady()) calStart(missing()); else renderCal(); }
+function calAuto(){ renderCal(); }
 
 /* ───────── 과제 만들기: 과제는 (건반, 손가락)의 줄 ───────── */
 const PATS = ['4545','5454','353535','35343534','3454','5434','3545','3434','2424','2525','1414','1515','1313','12345','54321','13524'];
@@ -771,13 +782,28 @@ let queue = [], qi = 0, pos = 0, phase = 'idle';   // idle → ready → running
 let S = null, lastT = null, lastDigit = null, hadErr = false, tIvs = [], tErr = false, lastIv = null, fastNow = false;
 let strikeT = -1e9, strikeM = -1;                   // 마지막으로 받아들인 타건(잔향 변화 걸러내기용)
 let tapRun = {m:-1, n:0, pend:[]}, dbg = [], lastRec = null, heardText = '';
+/* 훈련 중 저장(v0.03부터): 과제에 아직 소리를 저장하지 않은 건반이 있으면, 그 과제를 시작하기 전에 그 건반들만 저장한다 */
+let need = [], needTotal = 0, needSt = {hits:[], rej:{}, lastT:-1}, needMsg = '', needT0 = null, graceUntil = -1;
+function checkNeed(t){
+  const task = queue[qi]; need = [];
+  if (task && pos === 0) for (const x of task.items) if (!tpls[x.m - cfg.lo] && !need.includes(x.m)) need.push(x.m);
+  need.sort((a,b) => a - b); needTotal = need.length; needSt = {hits:[], rej:{}, lastT:-1}; needMsg = ''; needT0 = need.length ? t : null;
+}
+function needEvent(ev){
+  const m = need[0], r = calFeed(m, needSt, ev); if (!r) return;
+  needMsg = r.msg || '';
+  if (r.done){ need.shift(); strikeM = m; strikeT = ev.t; graceUntil = ev.t + 0.35; if (!need.length && S && needT0 != null) S.calTime += ev.t - needT0; }
+  renderTrain();
+}
 function newQueue(){ const ff = factorsOf('fingers'), tf = factorsOf('taps'), agg = patAgg(); queue = []; for (let i = 0; i < cfg.tasks; i++) queue.push(makeTask(ff, tf, agg)); qi = 0; pos = 0; }
-function freshS(){ return {t0:0, tEnd:0, ok:0, errs:0, ivs:[], fingers:{}, taps:{}, pats:{}, pairs:{}, sym:0, symAt:{}, miss:{}, fast:0, unsure:0, simSum:0, simN:0}; }
+function freshS(){ return {t0:0, tEnd:0, ok:0, errs:0, ivs:[], fingers:{}, taps:{}, pats:{}, pairs:{}, sym:0, symAt:{}, miss:{}, fast:0, unsure:0, simSum:0, simN:0, calTime:0}; }
 
 /* 판정 순서: ① 저장한 소리들과 비교 ② 방금 친 건반과 닮은 소리가 곧바로 또 잡히면 잔향 변화로 보고 버림 ③ 맞음·틀림·모르는 소리 */
 const ECHO_S = 0.2, IV_MAX = 8000;
 function trainEvent(ev){
   const task = queue[qi]; if (!task) return;
+  if (need.length){ needEvent(ev); return; }
+  if (ev.t < graceUntil) return;   // 방금 저장한 건반을 떼는 소리는 넘긴다
   const e = task.items[pos], ei = e.m - cfg.lo, j = judge(ev.feat, tpls, ei), got = cfg.lo + j.best, dt = ev.t - strikeT;
   let act;
   if (ev.weak) act = (j.best === ei && j.sims[ei] >= 0.6 && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
@@ -822,6 +848,7 @@ function onCorrect(e, t, sim, unsure){
     if (tIvs.length){ const P = S.pats[task.name] || (S.pats[task.name] = {n:0, sum:0, err:0}); P.n++; P.sum += mean(tIvs); if (tErr) P.err++; }
     qi++; pos = 0;
     if (qi >= queue.length){ S.tEnd = t; finish(false); return; }
+    checkNeed(t);
   }
   renderTrain(); flashKey(e.m, 'hit');
 }
@@ -846,7 +873,7 @@ function missName(k){
 }
 function finish(partial){
   const tasksDone = qi;
-  if (partial || !S || S.ok < 3){ S = null; phase = 'idle'; lastT = null; lastDigit = null; hadErr = false; newQueue(); renderTrain(); setMsg('중단한 세션은 기록하지 않았어.'); return; }
+  if (partial || !S || S.ok < 3){ S = null; phase = 'idle'; need = []; lastT = null; lastDigit = null; hadErr = false; newQueue(); renderTrain(); setMsg('중단한 세션은 기록하지 않았어.'); return; }
   phase = 'done';
   const iki = mean(S.ivs), ts = Date.now(), fingers = {}, taps = {}, pats = {}, pairs = {};
   for (const f of FORDER){ const x = S.fingers[f]; if (x && x.hits) fingers[f] = {n:x.n, iki:x.n ? r0(x.sum / x.n) : null, err:+(x.errN / x.hits).toFixed(3)}; }
@@ -856,7 +883,7 @@ function finish(partial){
   const rec = {id:'s' + ts, ts, v:APP_V, range:[cfg.lo, hi()],
     cfg:{tasks:cfg.tasks, reps:cfg.reps, focus:cfg.focus, cap:cfg.cap, kinds:KINDS.filter(k => cfg.kinds[k]).join(','), ptypes:['white','half'].filter(t => cfg.ptypes[t]).join(','), posMode:cfg.posMode},
     tasksDone, npm:iki ? r0(60000 / iki) : null, iki:iki ? r0(iki) : null, acc:+(S.ok / (S.ok + S.errs)).toFixed(4),
-    fingers, taps, pats, pairs, sym:S.sym, symAt:S.symAt, miss:S.miss, fast:S.fast, unsure:S.unsure, sim:S.simN ? +(S.simSum / S.simN).toFixed(3) : null, dur:r0((S.tEnd - S.t0))};
+    fingers, taps, pats, pairs, sym:S.sym, symAt:S.symAt, miss:S.miss, fast:S.fast, unsure:S.unsure, sim:S.simN ? +(S.simSum / S.simN).toFixed(3) : null, dur:r0(S.tEnd - S.t0 - S.calTime)};
   sessions.push(rec); lastRec = rec; const okSave = save();
   S = null; lastT = null; hadErr = false;
   renderTrain(); setMsg(okSave ? '세션 끝. 기록했어.' : '세션 끝. 저장 공간이 막혀서 기록을 남기지 못했어.');
@@ -864,12 +891,11 @@ function finish(partial){
 }
 async function arm(){
   if (phase === 'running'){ S.tEnd = lastT || S.t0; finish(true); return; }
-  if (phase === 'ready'){ phase = 'idle'; renderTrain(); return; }
-  if (!calReady()){ showView('cal'); if (!micOn) await startMic(); calAuto(); return; }
-  if (!micOn && !(await startMic())){ setMsg('마이크를 켜지 못했어. 세팅 화면에서 상태를 확인해 줘.'); return; }
+  if (phase === 'ready'){ phase = 'idle'; need = []; renderTrain(); return; }
+  if (!micOn && !(await startMic())){ setMsg('마이크를 켜지 못했어: ' + $('micStat').textContent.replace('마이크: ', '')); return; }
   if (phase === 'done' || qi > 0 || pos > 0) newQueue();
-  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; heardText = ''; strikeT = -1e9; strikeM = -1;
-  renderTrain();
+  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; heardText = ''; strikeT = -1e9; strikeM = -1; graceUntil = -1;
+  checkNeed(null); renderTrain();
 }
 
 /* ───────── 화면: 훈련 ───────── */
@@ -899,6 +925,16 @@ function renderTrain(){
   $('btnSym').disabled = phase !== 'running';
   $('navCal').disabled = $('navSet').disabled = $('navLog').disabled = phase === 'running';
   kbMap = drawKb($('kb'));
+  if (active && need.length){   // 새 건반 저장: 과제 대신 안내를 보여 준다
+    const m = need[0];
+    $('seqName').textContent = task.label; $('seqBlock').textContent = '새 건반 ' + (needTotal - need.length + 1) + ' / ' + needTotal;
+    $('seq').replaceChildren(el('span', {class:'needmsg'}, noteKo(m) + (isWhite(m) ? ' 건반' : ' 건반(검은 건반)') + '을 2번, 한 번씩 끊어서 눌러 줘  ', el('span', {class:'dots'}, '●'.repeat(Math.min(needSt.hits.length, CAL_N)) + '○'.repeat(Math.max(0, CAL_N - needSt.hits.length)))));
+    $('seqNext').replaceChildren();
+    for (let k = cfg.lo; k <= hi(); k++) if (kbMap[k] && tpls[k - cfg.lo]) kbMap[k].classList.add('saved');
+    if (kbMap[m]) kbMap[m].classList.add('calk');
+    $('msg').textContent = needMsg || '이 과제에 처음 나오는 건반이야. 소리를 먼저 저장하고 나서 과제를 시작해.';
+    renderGauges(); $('heard').textContent = '초록은 이미 저장된 건반, 주황은 지금 누를 건반'; return;
+  }
   if (task && phase !== 'done'){
     const b = blockOf(task, pos), a = task.cuts[b], z = task.cuts[b+1];
     $('seqName').textContent = task.label; $('seqBlock').textContent = '묶음 ' + (b+1) + ' / ' + (task.cuts.length - 1);
@@ -912,8 +948,7 @@ function renderTrain(){
     if (cur && kbMap[cur.m]) kbMap[cur.m].classList.add('cur');
     if (active && nxt && nxt.m !== cur.m && kbMap[nxt.m]) kbMap[nxt.m].classList.add('nx');
   } else { $('seqName').textContent = ''; $('seqBlock').textContent = ''; $('seq').replaceChildren(); $('seqNext').replaceChildren(); }
-  $('msg').textContent = !calReady() ? '먼저 세팅에서 이 구간의 건반 소리를 저장해 줘. 시작을 누르면 세팅으로 가.'
-    : phase === 'idle' ? '시작을 누른 뒤 첫 음을 치면 시간이 흘러.'
+  $('msg').textContent = phase === 'idle' ? '시작을 누른 뒤 첫 음을 치면 시간이 흘러.' + (calReady() ? '' : ' 처음 나오는 건반은 그때 소리부터 저장해.')
     : phase === 'ready' ? '준비됐어. 색이 칠해진 건반을 치면 시작해.'
     : phase === 'running' ? (fastNow ? '빠름: 상한(' + cfg.cap + 'ms)보다 빨리 쳤어.' : '')
     : '세션 끝. 다시 하려면 새 세션.';
@@ -1058,18 +1093,19 @@ for (const k of KINDS) $(KIND_ID[k]).addEventListener('change', () => { cfg.kind
 for (const [id, t] of [['ptWhite','white'],['ptHalf','half']]) $(id).addEventListener('change', () => { cfg.ptypes[t] = $(id).checked; if (!cfg.ptypes.white && !cfg.ptypes.half) cfg.ptypes[t] = true; settingChanged(true); });
 function rangeChanged(){
   cfg.lo = +$('loSel').value; cfg.oct = +$('octSel').value; while (hi() > 108) cfg.oct--;
-  loadTpls(); fillPosSel(); calQ = []; calHits = []; if (phase === 'done') phase = 'idle'; newQueue(); save(); syncSettings(); calAuto(); renderCal();
+  loadTpls(); fillPosSel(); calQ = []; calHits = []; if (phase === 'done') phase = 'idle'; newQueue(); save(); syncSettings(); renderCal();
 }
 $('loSel').addEventListener('change', rangeChanged); $('octSel').addEventListener('change', rangeChanged);
 
 /* ───────── 버튼 ───────── */
-$('navCal').addEventListener('click', async () => { if (view === 'cal'){ showView('train'); return; } showView('cal'); if (!micOn) await startMic(); calAuto(); });
+$('navCal').addEventListener('click', async () => { if (view === 'cal'){ showView('train'); return; } showView('cal'); if (!micOn){ await startMic(); renderCal(); } });
 $('navSet').addEventListener('click', () => showView(view === 'set' ? 'train' : 'set'));
 $('navLog').addEventListener('click', () => { if (view === 'log'){ showView('train'); return; } renderResults(lastRec || sessions[sessions.length - 1] || null); showView('log'); });
 $('closeSet').addEventListener('click', () => showView('train'));
 $('closeLog').addEventListener('click', () => showView('train'));
 $('btnCalDone').addEventListener('click', () => showView('train'));
-$('btnMic').addEventListener('click', async () => { if (await startMic()) calAuto(); renderCal(); });
+$('btnMic').addEventListener('click', async () => { await startMic(); renderCal(); });
+$('btnCalRest').addEventListener('click', async () => { if (!micOn && !(await startMic())) return; calStart(missing()); });
 $('btnCalAll').addEventListener('click', async () => { if (!micOn && !(await startMic())) return; const all = []; for (let m = cfg.lo; m <= hi(); m++) all.push(m); calStart(all); });
 $('btnCalStop').addEventListener('click', () => { calQ = []; calHits = []; calMsg = ''; renderCal(); });
 $('calKb').addEventListener('click', async ev => { const k = ev.target.closest('[data-m]'); if (!k) return; if (!micOn && !(await startMic())) return; calStart([+k.getAttribute('data-m')]); });
@@ -1105,7 +1141,7 @@ $('ver').textContent = 'v' + (APP_V / 100).toFixed(2);
 renderTrain(); renderResults(null);
 /* 시험용: 마이크 없이 소리 표본을 직접 넣는다 */
 window.__pb = { feed(block, fs){ if (!det){ det = new NoteDetector(fs, onEv); applyDet(); micOn = true; micInfo = fs + ' Hz, 시험 입력'; setMic('켜짐 (시험 입력)'); } det.feed(block); },
-  state: () => ({phase, view, qi, pos, n:queue.length, task:queue[qi], calKey:calKey(), calLeft:calQ.length, calHits:calHits.length, calReady:calReady(), sessions:sessions.length, ok:S ? S.ok : 0, errs:S ? S.errs : 0, lo:cfg.lo, hi:hi(), calMsg}),
+  state: () => ({phase, view, qi, pos, n:queue.length, task:queue[qi], need:need.slice(), calKey:calKey(), calLeft:calQ.length, calHits:calHits.length, calReady:calReady(), sessions:sessions.length, ok:S ? S.ok : 0, errs:S ? S.errs : 0, lo:cfg.lo, hi:hi(), calMsg}),
   snapshot, queue: () => queue, dbg: () => dbg, calAuto, newQueue, cfg: () => cfg };
 function onEv(ev){ if (view === 'cal'){ calEvent(ev); return; } if (view === 'train' && (phase === 'ready' || phase === 'running')) trainEvent(ev); }
 })();
