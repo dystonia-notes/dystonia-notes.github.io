@@ -88,6 +88,10 @@ button,select,input{font:inherit;color:inherit}
 .staff .sl{stroke:var(--ink);stroke-width:1;opacity:.7}
 .staff .fnum{font-family:var(--mono);font-weight:600;font-size:17px}
 .staff .fnum.cur{font-size:23px}
+/* 연습 중 고치기: 과제 자리를 덮는 창 */
+.fix{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--raise)}
+.fixinfo{font-weight:600}
+.stage[data-fix] .staff,.stage[data-fix] .kb,.stage[data-fix] .seqrow,.stage[data-fix] .heard{display:none !important}
 /* 보기 방식: 악보만 / 건반만 / 둘 다 */
 .stage[data-view="score"] .kb,.stage[data-view="score"] .seqrow,.stage[data-view="both"] .seqrow,.stage[data-view="keys"] .staff{display:none}
 .stage[data-need] .seqrow{display:flex}
@@ -123,7 +127,7 @@ button,select,input{font:inherit;color:inherit}
 .meter{height:5px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
 .meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--muted);border-radius:3px}
 .actions{display:grid;gap:8px}
-.actions{grid-template-columns:2fr 1fr}
+.actions{grid-template-columns:2fr 1fr 1fr}
 .actions .btn{min-height:58px;font-size:16px}
 .btn.sym{border-color:var(--f-pinky);color:var(--f-pinky)}
 
@@ -237,18 +241,31 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     </div>
     <p class="msg" id="msg" aria-live="polite"></p>
     <p class="rot">폰을 가로로 눕히면 건반 줄이 넓게 보여.</p>
+    <div class="install" id="updateBar" hidden><span id="updText"></span><button class="btn primary" id="btnUpdate" type="button">지금 업데이트</button></div>
     <div class="install" id="installBar" hidden><span>앱으로 설치하면 주소창 없이 전체 화면으로 열려.</span><button class="btn" id="btnInstall" type="button">앱으로 설치</button></div>
     <div class="prog"><i id="prog"></i></div>
     <section class="stage" id="stage" aria-label="과제">
       <div class="seqhead"><span id="seqName"></span><span id="seqBlock"></span></div>
       <div class="seqrow"><div class="seq" id="seq"></div><div class="seq next" id="seqNext"></div></div>
       <div class="staff" id="staff"></div>
+      <div class="fix" id="fixPanel" hidden>
+        <p class="fixinfo" id="fixInfo"></p>
+        <div class="btnrow">
+          <button class="btn" id="fixRecal" type="button">이 건반 소리 다시 저장</button>
+          <button class="btn" id="fixSkip" type="button">이 음 넘어가기</button>
+          <button class="btn primary" id="fixClose" type="button">계속</button>
+        </div>
+        <div class="row"><label for="fixSens">타건 감도</label><div class="ctl"><input type="range" id="fixSens" min="1" max="9" step="1"><output id="fixSensOut"></output></div></div>
+        <div class="row"><label for="fixGate">음량 기준</label><div class="ctl"><input type="range" id="fixGate" min="-70" max="-20" step="1"><output id="fixGateOut"></output></div></div>
+        <p class="note">멈춘 동안은 시간이 안 흘러. 친 건반이 안 잡히면 감도를 올리고 음량 기준을 낮춰. 다른 건반으로 들리면 소리를 다시 저장해.</p>
+      </div>
       <div class="kb" id="kb"></div>
       <div class="heard" id="heard"></div>
       <div class="meter"><i id="lvl"></i></div>
     </section>
     <div class="actions">
       <button class="btn sym" id="btnSym" type="button" disabled>증상 발현</button>
+      <button class="btn" id="btnFix" type="button" disabled>인식 고치기</button>
       <button class="btn primary" id="btnStart" type="button">시작</button>
     </div>
   </main>
@@ -287,6 +304,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
         </div></div>
       <div class="row"><label for="reps">묶음 반복 횟수</label><div class="ctl"><input type="range" id="reps" min="1" max="8" step="1"><output id="repsOut"></output></div></div>
       <div class="row"><label for="focus">약지·소지 비중</label><div class="ctl"><input type="range" id="focus" min="40" max="90" step="5"><output id="focusOut"></output></div></div>
+      <div class="row"><label>업데이트</label><div class="ctl"><span class="note" id="updNote"></span><button class="btn" id="btnUpdate2" type="button">업데이트 확인</button></div></div>
       <div class="row"><label>앱으로 설치</label><button class="btn" id="btnInstall2" type="button" hidden>앱으로 설치</button></div>
       <p class="note" id="installNote"></p>
       <div class="row"><label>보기</label>
@@ -489,7 +507,7 @@ function NoteDetector(fs, onNote){
       onNote({t: p.s0 / fs, feat: r.feat, midi: r.midi, conf: r.conf, db: r.db, prevDb: r.prevDb, weak, rise: p.rise, fresh: r.fresh, drop: r.drop, crowded: p.next != null && p.next < p.s0 + PRE + W});
     }
   };
-  this.samples = () => n;
+  this.samples = () => n; this.fs = fs;
 }
 /* 세팅한 건반 소리와의 비교 */
 function featSim(a, b){ let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
@@ -524,7 +542,7 @@ function judge(feat, tpls, expect){
 <script>
 (function(){
 "use strict";
-const APP_V = 6;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 7;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -556,11 +574,13 @@ let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, po
 let cal = {keys:{}};   // keys[건반 번호] = {tpl:저장 소리, ts, heard:세팅 때 들린 음}
 let sessions = [];
 let tpls = [];         // 지금 구간의 저장 소리(lo부터 차례로, 없으면 null)
+let tsets = [];        // 판정에 쓰는 묶음: 기준 소리 + 연습 중에 배운 소리들(v0.07부터)
+const EX_MAX = 3;
 const hi = () => cfg.lo + 12 * cfg.oct;
 function snapshot(){ return {app:'batr-piano', schema:2, v:APP_V, cfg, cal, sessions}; }
 function save(){ try{ localStorage.setItem(LS, JSON.stringify(snapshot())); return true; }catch(e){ return false; } }
 function cleanSess(r){ if (!r || typeof r !== 'object' || !num(r.ts, 0)) return null; try{ const c = JSON.parse(JSON.stringify(r)); if (JSON.stringify(c).length > 40000) return null; c.id = 's' + c.ts; c.fingers = c.fingers || {}; c.symAt = c.symAt || {}; c.pats = c.pats || {}; return c; }catch(e){ return null; } }
-function adoptKey(m, tpl, ts, heard){ m = +m; if (!(m >= 21 && m <= 108) || typeof tpl !== 'string') return; const k = cal.keys[m]; if (!k || num(ts, 0) > num(k.ts, 0)) cal.keys[m] = {tpl, ts:num(ts, 0), heard:num(heard, -1)}; }
+function adoptKey(m, tpl, ts, heard, ex){ m = +m; if (!(m >= 21 && m <= 108) || typeof tpl !== 'string') return; const k = cal.keys[m]; if (!k || num(ts, 0) > num(k.ts, 0)) cal.keys[m] = {tpl, ts:num(ts, 0), heard:num(heard, -1), ex:Array.isArray(ex) ? ex.filter(x => typeof x === 'string').slice(-EX_MAX) : []}; }
 function adopt(d, merge){
   if (!d || d.app !== 'batr-piano') return false;
   if (!merge && d.cfg && typeof d.cfg === 'object'){
@@ -578,7 +598,7 @@ function adopt(d, merge){
   }
   const dc = d.cal;
   if (dc && typeof dc === 'object'){
-    if (dc.keys && typeof dc.keys === 'object'){ for (const m of Object.keys(dc.keys)){ const k = dc.keys[m]; if (k) adoptKey(m, k.tpl, k.ts, k.heard); } }
+    if (dc.keys && typeof dc.keys === 'object'){ for (const m of Object.keys(dc.keys)){ const k = dc.keys[m]; if (k) adoptKey(m, k.tpl, k.ts, k.heard, k.ex); } }
     else for (const p of Object.keys(dc)){ const c = dc[p]; if (c && Array.isArray(c.tpl) && Array.isArray(c.notes)) c.notes.forEach((m, i) => adoptKey(m, c.tpl[i], c.ts, c.heard ? c.heard[i] : -1)); }   // v0.01: 손 자리별 다섯 건반
   }
   if (Array.isArray(d.sessions)){ const have = new Set(sessions.map(s => s.id)); for (const r of d.sessions){ const c = cleanSess(r); if (c && !have.has(c.id)){ sessions.push(c); have.add(c.id); } } sessions.sort((a,b) => a.ts - b.ts); }
@@ -589,7 +609,8 @@ function adopt(d, merge){
 const WHITE = [0,2,4,5,7,9,11];
 function isWhite(m){ return WHITE.includes(((m % 12) + 12) % 12); }
 function posNotes(thumb){ const out = [thumb]; let m = thumb; while (out.length < 5){ m++; if (isWhite(m)) out.push(m); } return out; }
-function loadTpls(){ tpls = []; for (let m = cfg.lo; m <= hi(); m++){ const k = cal.keys[m]; let t = null; try{ if (k && k.tpl) t = featUnpack(k.tpl); }catch(e){} tpls.push(t); } }
+function loadTpls(){ tpls = []; tsets = []; for (let m = cfg.lo; m <= hi(); m++){ const k = cal.keys[m]; let t = null, set = null; try{ if (k && k.tpl){ t = featUnpack(k.tpl); set = [t].concat((k.ex || []).map(featUnpack)); } }catch(e){ t = null; set = null; } tpls.push(t); tsets.push(set); } }
+const simsOf = feat => tsets.map(set => { if (!set) return 0; let b = 0; for (const t of set){ const v = featSim(feat, t); if (v > b) b = v; } return b; });
 const calReady = () => tpls.length > 0 && tpls.every(Boolean);
 const missing = () => { const out = []; for (let m = cfg.lo; m <= hi(); m++) if (!tpls[m - cfg.lo]) out.push(m); return out; };
 /* 건반 줄 그리기: 흰 건반은 고르게, 검은 건반은 두 흰 건반의 경계 위에. 돌려주는 것은 건반 번호 → 요소 */
@@ -691,7 +712,7 @@ function calFeed(m, st, ev){
     let ob = -1, os = 0; for (let i = 0; i < tpls.length; i++) if (tpls[i] && cfg.lo + i !== m){ const x = featSim(t, tpls[i]); if (x > os){ os = x; ob = cfg.lo + i; } }
     if (os >= CAL_OTHER && !st.rej[m]){ st.rej[m] = 1; st.hits = []; return {msg:'방금 소리는 ' + noteKo(ob) + ' 건반과 같게 들렸어. ' + noteKo(m) + ' 건반이 맞으면 한 번 더 눌러 줘.'}; }
     const cnt = {}; for (const h of grp) cnt[h.midi] = (cnt[h.midi] || 0) + 1;
-    cal.keys[m] = {tpl:featPack(t), ts:Date.now(), heard:+Object.keys(cnt).sort((x,y) => cnt[y] - cnt[x])[0]};
+    cal.keys[m] = {tpl:featPack(t), ts:Date.now(), heard:+Object.keys(cnt).sort((x,y) => cnt[y] - cnt[x])[0], ex:[]};   // 다시 저장하면 배운 소리도 비운다
     loadTpls(); save(); st.hits = []; return {done:true};
   }
   if (st.hits.length >= 4){ st.hits = []; return {msg:'소리가 서로 달랐어. 같은 건반을 한 번씩 또렷하게 눌러 줘.'}; }
@@ -703,8 +724,8 @@ function calEvent(ev){
   const m = calKey();
   if (m < 0){   // 확인: 저장한 건반 중 어느 것으로 들리는지
     if (!tpls.some(Boolean)) return;
-    const sims = tpls.map(t => t ? featSim(ev.feat, t) : 0); let b = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[b]) b = i;
-    const ok = sims[b] >= SIM_MIN; $('calCheck').textContent = ok ? '들린 건반: ' + noteKo(cfg.lo + b) + ' (닮음 ' + r0(sims[b]*100) + '%)' : '저장한 건반과 닮지 않은 소리 (가장 닮은 건 ' + noteKo(cfg.lo + b) + ', ' + r0(sims[b]*100) + '%)';
+    const sims = simsOf(ev.feat); let b = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[b]) b = i;
+    const ok = sims[b] >= SIM_LOW; $('calCheck').textContent = ok ? '들린 건반: ' + noteKo(cfg.lo + b) + ' (닮음 ' + r0(sims[b]*100) + '%)' : '저장한 건반과 닮지 않은 소리 (가장 닮은 건 ' + noteKo(cfg.lo + b) + ', ' + r0(sims[b]*100) + '%)';
     const k = calMap[cfg.lo + b]; if (ok && k){ k.classList.remove('heardk'); void k.offsetWidth; k.classList.add('heardk'); }
     return;
   }
@@ -880,7 +901,7 @@ function patName(k){
    임시표는 마디 안에서 조표·앞선 임시표와 달라질 때만 붙인다. 음자리표·임시표 모양은 GNU FreeFont(FreeSerif)의 글리프 윤곽 */
 const GLYPH = {"g":{"d":"M314 898Q344 1003 344 1070Q344 1123 307 1157Q270 1191 217 1191Q167 1191 130 1162Q93 1132 93 1090Q93 1060 114 1034Q134 1007 164 1007Q193 1007 212 1028Q230 1050 230 1078Q230 1140 160 1140Q178 1168 218 1168Q233 1168 248 1164Q264 1159 281 1148Q298 1137 308 1114Q319 1090 319 1057Q319 1036 291 906Q269 912 236 912Q139 912 70 840Q0 768 0 668Q0 633 12 597Q23 561 38 534Q52 506 80 472Q109 437 128 416Q148 396 183 361Q160 279 160 211Q160 121 193 60Q226 0 259 0Q269 0 282 13Q294 26 306 49Q318 72 326 110Q335 147 335 190Q335 349 222 453L248 571Q264 568 277 568Q338 568 380 618Q422 667 422 738Q422 856 314 898ZM306 154Q306 99 274 99Q238 99 213 152Q188 205 188 270Q188 312 201 343Q239 320 272 260Q306 201 306 154ZM378 772Q378 717 346 684Q314 651 263 651L308 877Q378 848 378 772ZM287 883 241 653Q214 659 192 686Q169 713 169 742Q169 757 175 772Q181 786 190 796Q198 806 207 814Q216 822 222 826Q228 829 228 829L220 834Q187 825 158 794Q128 763 128 716Q128 669 158 630Q187 590 223 577L205 470Q48 601 48 723Q48 796 103 845Q158 894 228 894Q245 894 287 883Z","w":422,"h":1191},"f":{"d":"M489 53Q507 53 520 66Q532 79 532 96Q532 113 518 126Q504 139 488 139Q446 139 446 94Q446 76 459 64Q472 53 489 53ZM532 288Q532 307 519 320Q506 333 489 333Q446 333 446 288Q446 272 458 259Q471 246 489 246Q507 246 520 260Q532 274 532 288ZM210 0Q291 0 346 56Q401 111 401 188Q401 226 390 262Q380 298 357 330Q334 363 311 390Q288 417 251 444Q214 471 189 490Q164 508 122 531Q79 554 60 564Q42 573 5 591L0 575Q1 574 27 557Q53 540 69 530Q85 519 116 494Q148 469 169 448Q190 426 216 394Q243 361 259 330Q275 299 286 259Q298 219 298 179Q298 22 187 22Q150 22 124 32Q98 41 86 55Q75 69 70 80Q65 90 65 98Q65 113 85 113Q93 113 104 110Q115 106 119 106Q146 106 164 123Q182 140 182 165Q182 194 160 213Q138 232 108 232Q69 232 44 209Q19 186 19 150Q19 84 76 42Q132 0 210 0Z","w":532,"h":591},"sharp":{"d":"M315 651 269 669V868L225 884V685L88 738V937L44 954V755L0 771V675L44 658V413L0 430V334L44 317V86L88 69V299L225 246V16L269 0V229L315 211V309L269 327V571L315 553ZM225 587V343L88 396V641Z","w":315,"h":954},"flat":{"d":"M166 361Q219 361 246 394Q273 427 273 485Q273 529 244 568Q214 607 136 685Q59 763 0 836V19L43 0V400Q92 361 166 361ZM176 494Q176 429 127 429Q103 429 78 444Q54 458 43 483V715Q103 647 140 588Q176 528 176 494Z","w":273,"h":836},"nat":{"d":"M268 948 224 965V672L0 762V19L43 0V331L268 242ZM224 582V347L43 421V656Z","w":268,"h":965}};
 const SP = 11, STAFF_TOP = 58, STAFF_H = 136, NUM_Y = 22, FONT_SP = 189;   // 줄 간격, 맨 윗줄 y, 그림 높이, 번호 줄 y, 글리프에서의 줄 간격
-const SHARP_ST = [45,42,46,43,40,44,41], FLAT_ST = [41,44,40,43,39,42,38];   // 높은음자리표 조표 자리(올림표 파도솔레라미시, 내림표 시미라레솔도파)
+const FLAT_CY = 0.76;   // 내림표 글리프에서 배(둥근 부분) 가운데가 놓이는 높이 비율
 function drawStaff(host, opt){
   // opt: {measures:[{items, dim, done, cur}], ksig, ghost:{m}|null, single:{st,acc}|null}
   host.replaceChildren();
@@ -894,16 +915,14 @@ function drawStaff(host, opt){
   const kc = SP / FONT_SP, g = bass ? GLYPH.f : GLYPH.g, base = bass ? 757 : 900;
   P(g.d, 12, STAFF_TOP + 4 * SP - base * kc, kc);
   let x = 12 + g.w * kc + 9;
-  // 조표
-  const acc = (name, cx, cy, fill, op) => { const a = GLYPH[name], hgt = name === 'flat' ? 2.5 * SP : 2.9 * SP, k = hgt / a.h, cy0 = name === 'flat' ? 0.76 : 0.5; P(a.d, cx - a.w * k / 2, cy - a.h * k * cy0, k, fill, op); };
-  const n = Math.abs(opt.ksig || 0), sharp = (opt.ksig || 0) > 0, sig = {};
-  for (let i = 0; i < n; i++){ const st = (sharp ? SHARP_ST : FLAT_ST)[i] - (bass ? 14 : 0); acc(sharp ? 'sharp' : 'flat', x + 5, yOf(st)); sig[((st % 7) + 7) % 7] = sharp ? 1 : -1; x += 11; }
+  // 조표는 그리지 않는다(v0.07부터): 올림표·내림표는 해당 음표마다 직접 붙인다
+  const acc = (name, cx, cy, fill, op) => { const a = GLYPH[name], hgt = name === 'flat' ? 2.5 * SP : 2.9 * SP, k = hgt / a.h, cy0 = name === 'flat' ? FLAT_CY : 0.5; P(a.d, cx - a.w * k / 2, cy - a.h * k * cy0, k, fill, op); };
   x += 12;
   // 마디: 좁은 화면(세로)에서는 지금 마디만
   const ms = opt.measures.filter((m, i) => i === 0 || W > 540), total = ms.reduce((a, m) => a + m.items.length, 0) + (ms.length - 1) * 0.6;
-  // 임시표가 붙을 음을 먼저 가려서(마디 안에서 조표·앞선 임시표와 달라질 때), 좁은 화면에서는 그 앞에 자리를 조금 더 준다
+  // 올림표·내림표가 붙는 음 앞에는, 좁은 화면에서 자리를 조금 더 준다
   let nAcc = 0;
-  const flags = ms.map(mz => { const byst = {}; return mz.items.map(it => { const L = ((it.st % 7) + 7) % 7, have = it.st in byst ? byst[it.st] : (sig[L] || 0), show = it.acc !== have; byst[it.st] = it.acc; if (show) nAcc++; return show; }); });
+  const flags = ms.map(mz => mz.items.map(it => { if (it.acc) nAcc++; return !!it.acc; }));
   const room = (W - x - 14) / Math.max(1, total), pad = room < 40 ? 9 : 0;
   const dx = Math.max(20, Math.min(50, (W - x - 14 - nAcc * pad) / Math.max(1, total)));
   let curX = null, curSt = null;
@@ -914,7 +933,7 @@ function drawStaff(host, opt){
       if (isCur){ const r = svg('rect', {x:(x + 2 - (flags[mi][i] ? pad : 0)).toFixed(1), y:2, width:(dx - 4 + (flags[mi][i] ? pad : 0)).toFixed(1), height:STAFF_H - 4, rx:7}); r.style.fill = 'var(--f' + it.f + ')'; r.style.opacity = 0.14; s.append(r); curX = cx; curSt = it.st; }
       for (let l = bot - 2; l >= it.st; l -= 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));              // 아래 덧줄
       for (let l = bot + 10; l <= it.st; l += 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));           // 위 덧줄
-      if (flags[mi][i]) acc(it.acc > 0 ? 'sharp' : it.acc < 0 ? 'flat' : 'nat', cx - 14, cy, col, op);
+      if (flags[mi][i]) acc(it.acc > 0 ? 'sharp' : 'flat', cx - 14, cy, col, op);
       const e = svg('ellipse', {cx:cx.toFixed(1), cy:cy.toFixed(1), rx:6.6, ry:4.7, transform:'rotate(-20 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')'}); e.style.fill = col; e.style.opacity = op; s.append(e);
       const up = it.st < bot + 4, sx = up ? cx + 6 : cx - 6, st2 = svg('line', {x1:sx, x2:sx, y1:cy + (up ? -1.5 : 1.5), y2:cy + (up ? -3.4 : 3.4) * SP, 'stroke-width':1.5}); st2.style.stroke = col; st2.style.opacity = op; s.append(st2);
       const t = svg('text', {class:'fnum' + (isCur ? ' cur' : ''), x:cx.toFixed(1), y:NUM_Y, 'text-anchor':'middle'}); t.textContent = String(it.f); t.style.fill = 'var(--f' + it.f + ')'; t.style.opacity = mz.dim ? 0.6 : i < mz.done ? 0.35 : 1; s.append(t);
@@ -954,7 +973,7 @@ function checkNeed(t){
 function needEvent(ev){
   const m = need[0], r = calFeed(m, needSt, ev); if (!r) return;
   needMsg = r.msg || '';
-  if (r.done){ need.shift(); strikeM = m; strikeT = ev.t; graceUntil = ev.t + 0.35; if (!need.length && S && needT0 != null) S.calTime += ev.t - needT0; }
+  if (r.done){ need.shift(); strikeM = m; strikeT = ev.t; graceUntil = ev.t + 0.35; if (!need.length){ if (S && needT0 != null) S.calTime += ev.t - needT0; lastT = null; calDirty = true; } }
   renderTrain();
 }
 function newQueue(){ const ff = factorsOf('fingers'), tf = factorsOf('taps'), agg = patAgg(); queue = []; for (let i = 0; i < cfg.tasks; i++) queue.push(makeTask(ff, tf, agg)); qi = 0; pos = 0; }
@@ -965,23 +984,62 @@ const ECHO_S = 0.2, IV_MAX = 8000;
 function trainEvent(ev){
   const task = queue[qi]; if (!task) return;
   if (need.length){ needEvent(ev); return; }
-  if (ev.t < graceUntil) return;   // 방금 저장한 건반을 떼는 소리는 넘긴다
-  const e = task.items[pos], ei = e.m - cfg.lo, j = judge(ev.feat, tpls, ei), got = cfg.lo + j.best, dt = ev.t - strikeT;
+  if (fixOpen || ev.t < graceUntil) return;   // 고치기 창이 떠 있는 동안, 그리고 방금 저장한 건반을 떼는 소리는 넘긴다
+  const e = task.items[pos], ei = e.m - cfg.lo, sims = simsOf(ev.feat), dt = ev.t - strikeT;
+  let best = 0, second = -1; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
+  for (let i = 0; i < sims.length; i++) if (i !== best && (second < 0 || sims[i] > sims[second])) second = i;
+  const se = sims[ei], sb = sims[best], got = cfg.lo + best, octave = best !== ei && Math.abs(best - ei) % 12 === 0;
+  /* 판정(v0.07부터 너그럽게): 기대한 건반이 가장 닮았으면 맞음. 다른 건반이 조금 더 닮았거나(차이 0.15 미만) 옥타브 관계 건반이면 애매하지만 맞은 것으로 친다.
+     틀림은 다른 건반이 뚜렷이 더 닮았을 때만. 방금 친 건반으로 들린 소리는 잔향일 때가 많아서, 다시 세게 친 흔적이 뚜렷할 때만 틀림으로 센다 */
+  let kind;
+  if (sb < SIM_LOW) kind = 'unknown';
+  else if (best === ei) kind = 'ok';
+  else if (octave || (se >= SIM_LOW && sb - se < SIM_NEAR)) kind = 'unsure';
+  else kind = sb >= 0.5 ? 'wrong' : 'unknown';
   let act;
-  if (ev.weak) act = (j.best === ei && j.sims[ei] >= 0.6 && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
-  else if (j.kind !== 'unknown' && got === strikeM && (dt < ECHO_S || (ev.fresh < 0.10 && ev.drop < 1.0))) act = 'echo';
-  else act = j.kind;
-  dbg.push([ev.t.toFixed(3), noteName(e.m), act, noteName(got), r0(j.sims[ei] * 100), r0(j.sims[j.best] * 100), ev.weak ? 'w' : '-', ev.fresh.toFixed(2), ev.drop.toFixed(1), r0(ev.db)].join(' '));
+  if (ev.weak) act = (best === ei && se >= 0.5 && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
+  else if (kind !== 'unknown' && got === strikeM && (dt < ECHO_S || (ev.fresh < 0.10 && ev.drop < 1.0))) act = 'echo';
+  else if (kind === 'wrong' && got === strikeM && !(sb - se >= 0.25 && ev.drop >= 3)) act = 'echo';
+  else act = kind;
+  dbg.push([ev.t.toFixed(3), noteName(e.m), act, noteName(got), r0(se * 100), r0(sb * 100), ev.weak ? 'w' : '-', ev.fresh.toFixed(2), ev.drop.toFixed(1), r0(ev.db)].join(' '));
   if (dbg.length > 4000) dbg.shift();
+  lastHeard = act === 'skip' || act === 'echo' ? lastHeard : (act === 'unknown' ? '닮은 건반 없음' : noteKo(got) + ' ' + r0(sb * 100) + '%');
   if (act === 'skip' || act === 'echo') return;
   if (act === 'unknown'){ heardText = '저장한 건반과 닮지 않은 소리 (무시)'; renderHeard(); return; }
   if (act === 'ok' || act === 'unsure'){
-    heardText = noteKo(e.m) + ' 맞음 (닮음 ' + r0(j.sims[ei] * 100) + '%)' + (act === 'unsure' ? ' · 애매' : '');
-    onCorrect(e, ev.t, j.sims[ei], act === 'unsure');
+    // 배우기: 맞게 들렸지만 저장한 소리와 덜 닮았으면(연주 중의 세기·울림 차이) 그 소리를 이 건반의 소리로 하나 더 둔다. 다른 건반과 헷갈릴 여지가 없을 때만
+    if (act === 'ok' && !ev.weak && se < 0.85 && se >= 0.45 && (second < 0 || se - sims[second] >= 0.12)) learn(e.m, ev.feat);
+    heardText = noteKo(e.m) + ' 맞음 (닮음 ' + r0(se * 100) + '%)' + (act === 'unsure' ? ' · 애매' : '');
+    onCorrect(e, ev.t, se, act === 'unsure');
   } else {
     heardText = noteKo(e.m) + '를 쳐야 하는데 ' + noteKo(got) + '로 들렸어';
     onWrong(e, got, ev.t);
   }
+}
+const SIM_LOW = 0.35, SIM_NEAR = 0.15;
+let lastHeard = '', calDirty = false;
+function learn(m, feat){ const k = cal.keys[m]; if (!k) return; k.ex = k.ex || []; k.ex.push(featPack(feat)); if (k.ex.length > EX_MAX) k.ex.shift(); const set = tsets[m - cfg.lo]; if (set){ set.push(feat); if (set.length > EX_MAX + 1) set.splice(1, 1); } calDirty = true; if (S) S.learned = (S.learned || 0) + 1; }
+/* 연습 중 고치기(v0.07부터): 인식이 막혔을 때 세션을 멈추고 ① 지금 칠 건반의 소리를 다시 저장 ② 이 음을 넘어가기 ③ 감도 바꾸기. 멈춘 시간은 세션 시간·간격에서 뺀다 */
+let fixOpen = false, fixT0 = 0;
+const nowT = () => det ? det.samples() / det.fs : 0;
+function openFix(){
+  if (!(phase === 'running' || phase === 'ready') || need.length) return;
+  fixOpen = true; fixT0 = nowT(); const e = queue[qi].items[pos];
+  $('fixInfo').textContent = '지금 칠 음: ' + noteKo(e.m) + ' (' + e.f + '번 손가락)' + (lastHeard ? ' · 방금 들린 것: ' + lastHeard : '');
+  $('fixSens').value = cfg.sens; $('fixSensOut').textContent = String(cfg.sens); $('fixGate').value = cfg.gate; $('fixGateOut').textContent = cfg.gate + ' dB';
+  $('fixPanel').hidden = false; renderTrain();
+}
+function closeFix(){
+  if (!fixOpen) return; fixOpen = false; $('fixPanel').hidden = true;
+  if (S) S.calTime += Math.max(0, nowT() - fixT0);
+  lastT = null; graceUntil = nowT() + 0.2; renderTrain();
+}
+function fixRecal(){ const e = queue[qi].items[pos]; closeFix(); need = [e.m]; needTotal = 1; needSt = {hits:[], rej:{}, lastT:-1}; needMsg = '소리를 다시 저장할게.'; needT0 = S ? nowT() : null; renderTrain(); }
+function fixSkip(){   // 이 음은 치지 않은 것으로 넘긴다: 간격·정확도에 넣지 않는다
+  const task = queue[qi]; closeFix(); if (S) S.skipped = (S.skipped || 0) + 1;
+  lastT = null; hadErr = false; tapRun = {m:-1, n:0, pend:[]}; pos++;
+  if (pos >= task.items.length){ qi++; pos = 0; if (qi >= queue.length){ if (S && S.ok >= 3){ S.tEnd = nowT(); finish(false); } else finish(true); return; } checkNeed(nowT()); }
+  renderTrain();
 }
 function startRun(t){ phase = 'running'; S = freshS(); S.t0 = t; tapRun = {m:-1, n:0, pend:[]}; lastT = null; lastDigit = null; hadErr = false; lastIv = null; }
 function onCorrect(e, t, sim, unsure){
@@ -1035,6 +1093,8 @@ function missName(k){
 }
 function finish(partial){
   const tasksDone = qi;
+  if (fixOpen){ fixOpen = false; $('fixPanel').hidden = true; }
+  if (calDirty){ calDirty = false; save(); }   // 중단해도 연습 중에 배운 소리와 다시 저장한 세팅은 남긴다
   if (partial || !S || S.ok < 3){ S = null; phase = 'idle'; need = []; lastT = null; lastDigit = null; hadErr = false; newQueue(); renderTrain(); setMsg('중단한 세션은 기록하지 않았어.'); return; }
   phase = 'done';
   const iki = mean(S.ivs), ts = Date.now(), fingers = {}, taps = {}, pats = {}, pairs = {};
@@ -1046,7 +1106,8 @@ function finish(partial){
     cfg:{tasks:cfg.tasks, reps:cfg.reps, focus:cfg.focus, cap:cfg.cap, kinds:KINDS.filter(k => cfg.kinds[k]).join(','), ptypes:PTYPES.filter(t => cfg.ptypes[t]).join(','), posMode:cfg.posMode},
     tasksDone, npm:iki ? r0(60000 / iki) : null, iki:iki ? r0(iki) : null, acc:+(S.ok / (S.ok + S.errs)).toFixed(4),
     fingers, taps, pats, pairs, sym:S.sym, symAt:S.symAt, miss:S.miss, fast:S.fast, unsure:S.unsure, sim:S.simN ? +(S.simSum / S.simN).toFixed(3) : null, dur:r0(S.tEnd - S.t0 - S.calTime)};
-  sessions.push(rec); lastRec = rec; const okSave = save();
+  if (S.skipped) rec.skipped = S.skipped; if (S.learned) rec.learned = S.learned;
+  sessions.push(rec); lastRec = rec; calDirty = false; const okSave = save();
   S = null; lastT = null; hadErr = false;
   renderTrain(); setMsg(okSave ? '세션 끝. 기록했어.' : '세션 끝. 저장 공간이 막혀서 기록을 남기지 못했어.');
   renderResults(rec); showView('log');
@@ -1087,10 +1148,12 @@ function renderTrain(){
   const active = phase === 'ready' || phase === 'running', task = queue[qi];
   $('btnStart').textContent = phase === 'running' ? '중단' : phase === 'ready' ? '취소' : phase === 'done' ? '새 세션' : '시작';
   $('btnStart').className = 'btn' + (active ? '' : ' primary');
-  $('btnSym').disabled = phase !== 'running';
+  $('btnSym').disabled = phase !== 'running' || fixOpen;
+  $('btnFix').disabled = !active || need.length > 0 || fixOpen;
   $('navCal').disabled = $('navSet').disabled = $('navLog').disabled = phase === 'running';
   $('stage').setAttribute('data-view', cfg.view);
   $('stage').toggleAttribute('data-need', active && need.length > 0);
+  $('stage').toggleAttribute('data-fix', fixOpen);
   kbMap = cfg.view === 'score' ? {} : drawKb($('kb'));
   if (active && need.length){   // 새 건반 저장: 과제 대신 안내를 보여 준다
     const m = need[0];
@@ -1121,7 +1184,7 @@ function renderTrain(){
     : phase === 'ready' ? '준비됐어. 색이 칠해진 음을 치면 시작해.'
     : phase === 'running' ? (fastNow ? '빠름: 상한(' + cfg.cap + 'ms)보다 빨리 쳤어.' : '')
     : '세션 끝. 다시 하려면 새 세션.';
-  renderGauges(); renderHeard(); if (typeof renderInstall === 'function' && $('installNote')) try{ renderInstall(); }catch(e){}
+  renderGauges(); renderHeard(); try{ renderInstall(); renderUpdate(); }catch(e){}
 }
 
 /* ───────── 화면: 결과 ───────── */
@@ -1283,6 +1346,9 @@ $('btnCalStop').addEventListener('click', () => { calQ = []; calHits = []; calMs
 $('calKb').addEventListener('click', async ev => { const k = ev.target.closest('[data-m]'); if (!k) return; if (!micOn && !(await startMic())) return; calStart([+k.getAttribute('data-m')]); });
 $('btnStart').addEventListener('click', arm);
 $('btnSym').addEventListener('click', markSymptom);
+$('btnFix').addEventListener('click', openFix); $('fixClose').addEventListener('click', closeFix); $('fixRecal').addEventListener('click', fixRecal); $('fixSkip').addEventListener('click', fixSkip);
+$('fixSens').addEventListener('input', () => { cfg.sens = +$('fixSens').value; $('fixSensOut').textContent = String(cfg.sens); applyDet(); save(); syncSettings(); });
+$('fixGate').addEventListener('input', () => { cfg.gate = +$('fixGate').value; $('fixGateOut').textContent = cfg.gate + ' dB'; applyDet(); save(); syncSettings(); });
 $('btnDebug').addEventListener('click', async () => {
   let cmax = 0, cp = ''; for (let i = 0; i < tpls.length; i++) for (let j = i + 1; j < tpls.length; j++) if (tpls[i] && tpls[j]){ const s = featSim(tpls[i], tpls[j]); if (s > cmax){ cmax = s; cp = noteName(cfg.lo + i) + '-' + noteName(cfg.lo + j); } }
   const head = ['[피아노 BATR 판정 내역] v' + (APP_V / 100).toFixed(2), micInfo, navigator.userAgent, '구간 ' + noteName(cfg.lo) + '–' + noteName(hi()) + ', 감도 ' + cfg.sens + ', 음량 기준 ' + cfg.gate + ', ' + $('calWhen').textContent,
@@ -1323,6 +1389,29 @@ loadTpls(); fillPosSel(); newQueue(); syncSettings();
 $('ver').textContent = 'v' + (APP_V / 100).toFixed(2);
 renderTrain(); renderResults(null);
 if ((location.protocol === 'https:' || location.hostname === 'localhost') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* 업데이트(v0.07부터): 올려 둔 판 번호(version.json)를 열 때·다시 볼 때·30분마다 확인해서, 더 새 판이 있으면 띠를 띄운다. 누르면 새 판으로 다시 연다 */
+let newV = 0, updMsg = '';
+async function checkUpdate(manual){
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost'){ updMsg = '이 파일은 백업본이라 자동 업데이트가 안 돼. 주소로 열어야 해.'; renderUpdate(); return; }
+  try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); if (!r.ok) throw 0; const d = await r.json(); newV = num(d.v, 0) > APP_V ? num(d.v, 0) : 0; updMsg = newV ? '' : '최신 판이야 (확인 ' + fmtDate(Date.now()).slice(6) + ')'; }
+  catch(e){ if (manual) updMsg = '확인하지 못했어. 인터넷 연결을 봐 줘.'; }
+  renderUpdate();
+}
+function renderUpdate(){
+  $('updateBar').hidden = !newV || phase === 'running' || phase === 'ready';
+  $('updText').textContent = newV ? '새 판 v' + (newV / 100).toFixed(2) + '이 나왔어.' : '';
+  $('updNote').textContent = '지금 v' + (APP_V / 100).toFixed(2) + (newV ? ' · 새 판 v' + (newV / 100).toFixed(2) + '이 있어' : updMsg ? ' · ' + updMsg : '');
+  $('btnUpdate2').textContent = newV ? '지금 업데이트' : '업데이트 확인';
+}
+async function doUpdate(){
+  if (!newV){ updMsg = '확인 중…'; renderUpdate(); await checkUpdate(true); return; }
+  try{ if (calDirty) save(); const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); }catch(e){}
+  location.replace(location.pathname + '?v=' + newV);   // 주소를 바꿔서 브라우저에 남은 옛 판을 건너뛴다. 세팅과 기록은 그대로다
+}
+$('btnUpdate').addEventListener('click', doUpdate); $('btnUpdate2').addEventListener('click', doUpdate);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && phase !== 'running') checkUpdate(false); });
+setInterval(() => { if (phase !== 'running' && phase !== 'ready') checkUpdate(false); }, 30 * 60 * 1000);
+renderUpdate(); checkUpdate(false);
 /* 앱으로 설치(v0.06부터): 크롬이 설치할 수 있다고 알려 오면 화면에 설치 버튼을 띄운다. 메뉴에서 찾지 않아도 된다 */
 let installEv = null;
 const installed = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
@@ -1341,7 +1430,7 @@ renderInstall();
 /* 시험용: 마이크 없이 소리 표본을 직접 넣는다 */
 window.__pb = { feed(block, fs){ if (!det){ det = new NoteDetector(fs, onEv); applyDet(); micOn = true; micInfo = fs + ' Hz, 시험 입력'; setMic('켜짐 (시험 입력)'); } det.feed(block); },
   state: () => ({phase, view, qi, pos, n:queue.length, task:queue[qi], need:need.slice(), calKey:calKey(), calLeft:calQ.length, calHits:calHits.length, calReady:calReady(), sessions:sessions.length, ok:S ? S.ok : 0, errs:S ? S.errs : 0, lo:cfg.lo, hi:hi(), calMsg}),
-  snapshot, queue: () => queue, dbg: () => dbg, calAuto, newQueue, cfg: () => cfg, setView: v => { cfg.view = v; renderTrain(); }, fakeCal: () => { for (let m = cfg.lo; m <= hi(); m++){ const f = new Float32Array(FEAT_N); f[(m * 37) % FEAT_N] = 1; cal.keys[m] = {tpl:featPack(f), ts:1, heard:m}; } loadTpls(); }, makeTask: () => makeTask({}, {}, {}) };
+  snapshot, queue: () => queue, dbg: () => dbg, calAuto, newQueue, cfg: () => cfg, setView: v => { cfg.view = v; renderTrain(); }, learn: (m, k) => { const f = new Float32Array(FEAT_N); f[k % FEAT_N] = 1; learn(m, f); return [(cal.keys[m].ex || []).length, tsets[m - cfg.lo].length]; }, fakeCal: () => { for (let m = cfg.lo; m <= hi(); m++){ const f = new Float32Array(FEAT_N); f[(m * 37) % FEAT_N] = 1; cal.keys[m] = {tpl:featPack(f), ts:1, heard:m}; } loadTpls(); }, makeTask: () => makeTask({}, {}, {}) };
 function onEv(ev){ if (view === 'cal'){ calEvent(ev); return; } if (view === 'train' && (phase === 'ready' || phase === 'running')) trainEvent(ev); }
 })();
 </script>
