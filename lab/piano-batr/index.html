@@ -188,6 +188,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .btnrow{display:flex;flex-wrap:wrap;gap:8px}
 .gline{display:none;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;text-align:center}
 .rot{font-size:12.5px;color:var(--muted)}
+.install{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--accent);border-radius:10px;padding:6px 10px;font-size:13px;background:var(--surface)}
+.install .btn{min-height:36px;padding:5px 12px;white-space:nowrap}
 /* 가로로 눕혔을 때(높이가 낮을 때): 계기는 머리 줄 한 줄로, 번호와 다음 묶음은 옆으로, 건반이 남은 높이를 다 쓴다 */
 @media (orientation:landscape){
   .rot{display:none}
@@ -235,6 +237,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     </div>
     <p class="msg" id="msg" aria-live="polite"></p>
     <p class="rot">폰을 가로로 눕히면 건반 줄이 넓게 보여.</p>
+    <div class="install" id="installBar" hidden><span>앱으로 설치하면 주소창 없이 전체 화면으로 열려.</span><button class="btn" id="btnInstall" type="button">앱으로 설치</button></div>
     <div class="prog"><i id="prog"></i></div>
     <section class="stage" id="stage" aria-label="과제">
       <div class="seqhead"><span id="seqName"></span><span id="seqBlock"></span></div>
@@ -284,6 +287,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
         </div></div>
       <div class="row"><label for="reps">묶음 반복 횟수</label><div class="ctl"><input type="range" id="reps" min="1" max="8" step="1"><output id="repsOut"></output></div></div>
       <div class="row"><label for="focus">약지·소지 비중</label><div class="ctl"><input type="range" id="focus" min="40" max="90" step="5"><output id="focusOut"></output></div></div>
+      <div class="row"><label>앱으로 설치</label><button class="btn" id="btnInstall2" type="button" hidden>앱으로 설치</button></div>
+      <p class="note" id="installNote"></p>
       <div class="row"><label>보기</label>
         <div class="seg" id="viewSeg">
           <label><input type="radio" name="view" value="score"><span>악보</span></label>
@@ -519,7 +524,7 @@ function judge(feat, tpls, expect){
 <script>
 (function(){
 "use strict";
-const APP_V = 5;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 6;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -1116,7 +1121,7 @@ function renderTrain(){
     : phase === 'ready' ? '준비됐어. 색이 칠해진 음을 치면 시작해.'
     : phase === 'running' ? (fastNow ? '빠름: 상한(' + cfg.cap + 'ms)보다 빨리 쳤어.' : '')
     : '세션 끝. 다시 하려면 새 세션.';
-  renderGauges(); renderHeard();
+  renderGauges(); renderHeard(); if (typeof renderInstall === 'function' && $('installNote')) try{ renderInstall(); }catch(e){}
 }
 
 /* ───────── 화면: 결과 ───────── */
@@ -1318,6 +1323,21 @@ loadTpls(); fillPosSel(); newQueue(); syncSettings();
 $('ver').textContent = 'v' + (APP_V / 100).toFixed(2);
 renderTrain(); renderResults(null);
 if ((location.protocol === 'https:' || location.hostname === 'localhost') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* 앱으로 설치(v0.06부터): 크롬이 설치할 수 있다고 알려 오면 화면에 설치 버튼을 띄운다. 메뉴에서 찾지 않아도 된다 */
+let installEv = null;
+const installed = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
+function renderInstall(){
+  const can = !!installEv && !installed();
+  $('installBar').hidden = !can || phase === 'running' || phase === 'ready';
+  $('btnInstall2').hidden = !can;
+  $('installNote').textContent = installed() ? '지금 앱으로 설치된 상태로 열려 있어.' : can ? '설치하면 주소창 없이 전체 화면, 가로로 열려.'
+    : '설치 버튼이 안 보이면: 크롬 앱에서 이 주소를 직접 연 건지 확인해 줘. 다른 앱 안에서 열린 창(위에 X가 있는 창)이면 ⋮ → 「Chrome에서 열기」로 옮긴 뒤 새로고침해. 이미 설치돼 있어도 버튼은 안 나와.';
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; renderInstall(); });
+window.addEventListener('appinstalled', () => { installEv = null; renderInstall(); });
+async function doInstall(){ if (!installEv) return; const ev = installEv; try{ ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') installEv = null; }catch(e){} renderInstall(); }
+$('btnInstall').addEventListener('click', doInstall); $('btnInstall2').addEventListener('click', doInstall);
+renderInstall();
 /* 시험용: 마이크 없이 소리 표본을 직접 넣는다 */
 window.__pb = { feed(block, fs){ if (!det){ det = new NoteDetector(fs, onEv); applyDet(); micOn = true; micInfo = fs + ' Hz, 시험 입력'; setMic('켜짐 (시험 입력)'); } det.feed(block); },
   state: () => ({phase, view, qi, pos, n:queue.length, task:queue[qi], need:need.slice(), calKey:calKey(), calLeft:calQ.length, calHits:calHits.length, calReady:calReady(), sessions:sessions.length, ok:S ? S.ok : 0, errs:S ? S.errs : 0, lo:cfg.lo, hi:hi(), calMsg}),
