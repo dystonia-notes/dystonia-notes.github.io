@@ -1,0 +1,26 @@
+{
+ "name": "피아노 BATR",
+ "short_name": "피아노 BATR",
+ "description": "역치 이하 재훈련(BATR) 피아노 훈련 도구",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#edf0f1",
+ "theme_color": "#1d4558",
+ "lang": "ko",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

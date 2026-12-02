@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>피아노 BATR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4558">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,6 +18,7 @@
   --accent:#1d4558; --on-accent:#ffffff;
   --f-index:#5a68c4; --f-middle:#1f9a9a; --f-ring:#c9781a; --f-pinky:#c2456a; --f-thumb:#7b8a90; --on-finger:#ffffff;
   --bad:#b3261e; --ok:#1c7c54; --key:#ffffff; --key-black:#1d2a31;
+  --f1:var(--f-thumb); --f2:var(--f-index); --f3:var(--f-middle); --f4:var(--f-ring); --f5:var(--f-pinky);
   --font:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
   color-scheme:light;
@@ -78,6 +82,16 @@ button,select,input{font:inherit;color:inherit}
 .seq.next .d{flex-basis:26px;max-width:26px;height:28px;font-size:13px;border-width:1.5px;border-radius:6px}
 .seq.next .d small{display:none}
 .f1{--fc:var(--f-thumb)} .f2{--fc:var(--f-index)} .f3{--fc:var(--f-middle)} .f4{--fc:var(--f-ring)} .f5{--fc:var(--f-pinky)}
+/* 악보: 높이에 맞춰 그림이 커지고, 화면 폭만큼 마디가 들어간다 */
+.staff{flex:1.3;min-height:118px;max-height:250px;min-width:0}
+.staff svg{display:block;width:100%;height:100%}
+.staff .sl{stroke:var(--ink);stroke-width:1;opacity:.7}
+.staff .fnum{font-family:var(--mono);font-weight:600;font-size:17px}
+.staff .fnum.cur{font-size:23px}
+/* 보기 방식: 악보만 / 건반만 / 둘 다 */
+.stage[data-view="score"] .kb,.stage[data-view="score"] .seqrow,.stage[data-view="both"] .seqrow,.stage[data-view="keys"] .staff{display:none}
+.stage[data-need] .seqrow{display:flex}
+.stage[data-view="both"] .kb{min-height:64px}
 /* 건반 줄: 흰 건반은 폭을 고르게 나누고, 검은 건반은 그 경계 위에 얹는다 */
 .kb{flex:1;min-height:104px;position:relative;display:flex;gap:2px;overflow:hidden;border-radius:0 0 8px 8px;container-type:inline-size}
 .wk{flex:1;min-width:0;border:1px solid var(--line);border-radius:0 0 7px 7px;background:var(--key);color:#17232b;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;padding:4px 0 5px;position:relative}
@@ -190,6 +204,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .seqhead{font-size:12px}
   .seq{min-height:46px} .d{height:44px;flex-basis:40px;font-size:18px}
   .kb{min-height:84px}
+  .staff{min-height:100px}
+  .stage[data-view="both"] .kb{min-height:56px}
   .kb.cal{height:118px}
   .panel{padding:10px 12px;gap:8px}
   .heard{min-height:17px;font-size:12px}
@@ -223,6 +239,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     <section class="stage" id="stage" aria-label="과제">
       <div class="seqhead"><span id="seqName"></span><span id="seqBlock"></span></div>
       <div class="seqrow"><div class="seq" id="seq"></div><div class="seq next" id="seqNext"></div></div>
+      <div class="staff" id="staff"></div>
       <div class="kb" id="kb"></div>
       <div class="heard" id="heard"></div>
       <div class="meter"><i id="lvl"></i></div>
@@ -267,19 +284,31 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
         </div></div>
       <div class="row"><label for="reps">묶음 반복 횟수</label><div class="ctl"><input type="range" id="reps" min="1" max="8" step="1"><output id="repsOut"></output></div></div>
       <div class="row"><label for="focus">약지·소지 비중</label><div class="ctl"><input type="range" id="focus" min="40" max="90" step="5"><output id="focusOut"></output></div></div>
+      <div class="row"><label>보기</label>
+        <div class="seg" id="viewSeg">
+          <label><input type="radio" name="view" value="score"><span>악보</span></label>
+          <label><input type="radio" name="view" value="keys"><span>건반</span></label>
+          <label><input type="radio" name="view" value="both"><span>둘 다</span></label>
+        </div></div>
       <div class="row"><label>과제 종류</label>
         <div class="checks">
           <label><input type="checkbox" id="kPat"> 번호 패턴</label>
           <label><input type="checkbox" id="kMix"> 섞어치기</label>
           <label><input type="checkbox" id="kSame"> 같은 건반 연타</label>
           <label><input type="checkbox" id="kRun"> 낱음</label>
+          <label><input type="checkbox" id="kScale"> 음계</label>
+          <label><input type="checkbox" id="kScalefrag"> 엄지 넘기기</label>
+          <label><input type="checkbox" id="kArp"> 아르페지오</label>
+          <label><input type="checkbox" id="kBroken"> 펼친화음</label>
           <label><input type="checkbox" id="kChromrun"> 반음계 오르내리기</label>
           <label><input type="checkbox" id="kChromfrag"> 반음계 조각</label>
         </div></div>
       <div class="row"><label>다섯 손가락 자리</label>
         <div class="checks">
           <label><input type="checkbox" id="ptWhite"> 흰 건반 자리</label>
-          <label><input type="checkbox" id="ptHalf"> 반음 자리 (반음씩 다섯 건반)</label>
+          <label><input type="checkbox" id="ptMajor"> 장조 다섯음</label>
+          <label><input type="checkbox" id="ptMinor"> 단조 다섯음</label>
+          <label><input type="checkbox" id="ptHalf"> 반음 자리 (표준 운지 아님)</label>
         </div></div>
       <div class="row"><label>자리 옮기기</label>
         <div class="ctl">
@@ -289,7 +318,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
           </div>
           <select id="posSel" aria-label="고정할 엄지 건반"></select>
         </div></div>
-      <p class="note">번호 패턴·섞어치기·연타·낱음은 다섯 손가락 자리에서 쳐. '과제마다'로 두면 구간 안에서 자리가 과제마다 바뀌어. 반음계는 표준 운지(흰 건반 1, 검은 건반 3, 파·도는 2)로 나와.</p>
+      <p class="note">번호 패턴·섞어치기·연타·낱음은 다섯 손가락 자리에서 쳐. 음계·아르페지오·펼친화음·반음계는 널리 쓰는 표준 운지로 나오고, 조는 과제마다 바뀌어. 운지: 음계는 흰 건반 으뜸음 123 1234(5), F는 1234 123, 검은 건반 으뜸음은 엄지가 흰 건반에 오는 운지. 아르페지오 1235(검은 건반 으뜸음 2124). 펼친화음 기본 자리 1235, 자리바꿈 1245. 반음계는 검은 건반 3, 흰 건반 1, 미-파·시-도의 뒤쪽 건반 2.</p>
       <div class="row"><label for="cap">속도 상한</label><div class="ctl"><input type="range" id="cap" min="0" max="1500" step="50"><output id="capOut"></output></div></div>
       <p class="note">속도 상한을 켜면, 정한 간격보다 빨리 치면 화면에 '빠름'이 떠. 증상이 나오는 속도보다 아래로 잡아 두는 용도야.</p>
       <div class="row"><label for="sens">타건 감도</label><div class="ctl"><input type="range" id="sens" min="1" max="9" step="1"><output id="sensOut"></output></div></div>
@@ -490,7 +519,7 @@ function judge(feat, tpls, expect){
 <script>
 (function(){
 "use strict";
-const APP_V = 4;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 5;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -515,9 +544,10 @@ const FDIG = {thumb:1, index:2, middle:3, ring:4, pinky:5};
 /* ───────── 저장: 이 브라우저(localStorage) + 파일로 내려받기·불러오기 ─────────
    세팅은 건반 번호마다 따로 둔다(v0.02부터). 구간을 바꿔도 이미 저장한 건반은 그대로 쓴다 */
 const LS = 'batr-piano-v1';
-const KINDS = ['pat','mix','same','run','chromrun','chromfrag'];
+const PTYPES = ['white','major','minor','half'];
+const KINDS = ['pat','mix','same','run','scale','scalefrag','arp','broken','chromrun','chromfrag'];
 let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, posMode:'roam', pos:60,
-  kinds:{pat:true, mix:true, same:true, run:true, chromrun:true, chromfrag:true}, ptypes:{white:true, half:true}};
+  kinds:{pat:true, mix:true, same:true, run:true, scale:true, scalefrag:true, arp:true, broken:true, chromrun:true, chromfrag:true}, ptypes:{white:true, major:true, minor:true, half:false}, view:'score'};
 let cal = {keys:{}};   // keys[건반 번호] = {tpl:저장 소리, ts, heard:세팅 때 들린 음}
 let sessions = [];
 let tpls = [];         // 지금 구간의 저장 소리(lo부터 차례로, 없으면 null)
@@ -533,7 +563,9 @@ function adopt(d, merge){
     cfg.focus = Math.min(90, Math.max(40, num(c.focus, cfg.focus))); cfg.cap = Math.min(1500, Math.max(0, num(c.cap, 0))); cfg.sens = Math.min(9, Math.max(1, num(c.sens, 5))); cfg.gate = Math.min(-20, Math.max(-70, num(c.gate, -50)));
     if (c.kinds) for (const k of KINDS) cfg.kinds[k] = c.kinds[k] !== false;
     if (!KINDS.some(k => cfg.kinds[k])) cfg.kinds.pat = true;
-    if (c.ptypes){ cfg.ptypes.white = c.ptypes.white !== false; cfg.ptypes.half = c.ptypes.half !== false; if (!cfg.ptypes.white && !cfg.ptypes.half) cfg.ptypes.white = true; }
+    // v0.05에서 자리 종류가 바뀌었다: 그 전 판의 설정이면 새 기본값(반음 자리 끔)을 쓴다
+    if (c.ptypes && num(d.v, 0) >= 5){ for (const t of PTYPES) cfg.ptypes[t] = t === 'half' ? c.ptypes[t] === true : c.ptypes[t] !== false; if (!PTYPES.some(t => cfg.ptypes[t])) cfg.ptypes.white = true; }
+    cfg.view = ['score','keys','both'].includes(c.view) ? c.view : 'score';
     if ([36,48,60,72,84].includes(+c.lo)) cfg.lo = +c.lo;
     if ([1,2,3].includes(+c.oct)) cfg.oct = +c.oct;
     while (hi() > 108) cfg.oct--;
@@ -688,10 +720,36 @@ function renderCal(){
 }
 function calAuto(){ renderCal(); }
 
-/* ───────── 과제 만들기: 과제는 (건반, 손가락)의 줄 ───────── */
+/* ───────── 과제 만들기: 과제는 (건반, 손가락, 악보 위 자리)의 줄 ─────────
+   운지는 널리 쓰는 표준 운지를 따른다(v0.05부터):
+   · 음계(오른손, 한 옥타브): 흰 건반 으뜸음은 123 1234(5), F는 1234 123(4), 검은 건반 으뜸음은 엄지가 흰 건반에 오도록 조마다 정해진 운지
+   · 아르페지오: 흰 건반 으뜸음 1235, 검은 건반 으뜸음 2124(Bb단조는 2312)
+   · 펼친화음: 기본 자리 1235, 첫째·둘째 자리바꿈 1245
+   · 반음계: 검은 건반 3, 흰 건반 1, 흰 건반이 이어지는 자리(미-파, 시-도)의 뒤쪽 건반 2 */
+const LET = [0,2,4,5,7,9,11];                                        // 자연음(도 레 미 파 솔 라 시)의 반음 자리
+const natOf = st => Math.floor(st / 7) * 12 + LET[((st % 7) + 7) % 7];   // 악보 자리(st) → 임시표 없는 건반 번호
+const N = (m, f, st) => ({m, f, st, acc: m - natOf(st)});
+const stWhite = m => Math.floor(m / 12) * 7 + LET.indexOf(((m % 12) + 12) % 12);
+const sharpN = (m, f) => isWhite(m) ? N(m, f, stWhite(m)) : N(m, f, stWhite(m - 1));   // 검은 건반을 올림표로
+const flatN  = (m, f) => isWhite(m) ? N(m, f, stWhite(m)) : N(m, f, stWhite(m + 1));   // 검은 건반을 내림표로
+/* 조: [이름, 으뜸음 글자(도=0), 으뜸음의 반음 자리, 조표(올림표 +, 내림표 -), 음계 운지, 아르페지오 운지] */
+const MAJ = [['C',0,0,0,'12312345','1235'],['G',4,7,1,'12312345','1235'],['D',1,2,2,'12312345','1235'],['A',5,9,3,'12312345','1235'],['E',2,4,4,'12312345','1235'],['B',6,11,5,'12312345','1235'],
+  ['F#',3,6,6,'23412312','1235'],['F',3,5,-1,'12341234','1235'],['Bb',6,10,-2,'41231234','2124'],['Eb',2,3,-3,'31234123','2124'],['Ab',5,8,-4,'34123123','2124'],['Db',1,1,-5,'23123412','2124']];
+const MIN = [['A',5,9,0,'12312345','1235'],['E',2,4,1,'12312345','1235'],['B',6,11,2,'12312345','1235'],['F#',3,6,3,'34123123','2124'],['C#',0,1,4,'34123123','2124'],
+  ['D',1,2,-1,'12312345','1235'],['G',4,7,-2,'12312345','1235'],['C',0,0,-3,'12312345','1235'],['F',3,5,-4,'12341234','1235'],['Bb',6,10,-5,'41231234','2312']];
+const MIN5 = MIN.concat([['G#',4,8,5,'',''],['Eb',2,3,-6,'','']]);    // 다섯음 자리에만 쓰는 단조(음계는 겹올림표·C♭가 나와서 뺌)
+const SC_MAJ = [0,2,4,5,7,9,11,12], SC_MIN = [0,2,3,5,7,8,11,12];   // 장음계, 화성단음계
+const keyKo = (k, minor) => k[0].replace('b', '♭').replace('#', '♯') + (minor ? '단조' : '장조');
+/* 으뜸음을 구간 안에 놓기: 과제가 차지하는 폭(span 반음)이 구간에 들어가는 옥타브 가운데 하나 */
+function tonicIn(pc, span){ const c = []; for (let t = cfg.lo; t + span <= hi(); t++) if (((t % 12) + 12) % 12 === pc) c.push(t); return c.length ? c[rnd(c.length)] : null; }
+function degrees(key, tonic, steps, letters){   // 으뜸음부터 반음 간격 steps, 글자 간격 letters인 음들(손가락은 나중에)
+  const st0 = stWhite(tonic - (tonic - natOfPc(key[1], tonic))); return steps.map((s, i) => { const st = st0 + letters[i]; return {m:tonic + s, st, acc:tonic + s - natOf(st)}; });
+}
+function natOfPc(letter, near){ let best = null; for (let o = 0; o < 10; o++){ const n = o * 12 + LET[letter]; if (best == null || Math.abs(n - near) < Math.abs(best - near)) best = n; } return best; }
+
 const PATS = ['4545','5454','353535','35343534','3454','5434','3545','3434','2424','2525','1414','1515','1313','12345','54321','13524'];
 const PAIRS = ['45','35','34','25','24','23','15','14','13','12'];
-const KIND_W = {pat:0.25, mix:0.2, same:0.13, run:0.1, chromrun:0.12, chromfrag:0.2};
+const KIND_W = {pat:0.14, mix:0.12, same:0.08, run:0.06, scale:0.12, scalefrag:0.10, arp:0.10, broken:0.10, chromrun:0.08, chromfrag:0.10};
 const digs = p => p.split('').map(Number);
 /* 약지·소지 비중: 묶음 안에서 4·5번이 차지하는 몫이 클수록, 설정한 비중만큼 더 자주 */
 function focusW(d){ const phi = cfg.focus / 100, sc = d.filter(x => x >= 4).length / d.length; return Math.pow(phi, sc) * Math.pow(1 - phi, 1 - sc); }
@@ -723,59 +781,157 @@ function genShape(){
   return s;
 }
 const evenCuts = (unit, reps) => Array.from({length: reps + 1}, (_, i) => i * unit);
-/* 다섯 손가락 자리: 흰 건반 다섯 개, 또는 반음씩 이어진 다섯 건반 */
-function posOf(type, t){ const n = type === 'white' ? (isWhite(t) ? posNotes(t) : null) : [t, t+1, t+2, t+3, t+4]; return n && t >= cfg.lo && n[4] <= hi() ? n : null; }
+const rep = (unit, reps) => { const items = []; for (let r = 0; r < reps; r++) items.push(...unit); return items; };
+/* 다섯 손가락 자리: 흰 건반 다섯 개 / 조의 첫 다섯 음(장조·단조) / 반음씩 다섯 건반. 돌려주는 것: {notes:[음 5개], ksig, where} */
 function pickPos(type){
-  if (cfg.posMode === 'fixed'){ const n = posOf(type, cfg.pos) || posOf(type, cfg.pos + 1) || posOf(type, cfg.pos - 1); if (n) return n; }
-  const all = []; for (let t = cfg.lo; t <= hi(); t++){ const n = posOf(type, t); if (n) all.push(n); }
-  return all[rnd(all.length)];
+  if (type === 'white' || type === 'half'){
+    const mk = t => { const n = type === 'white' ? (isWhite(t) ? posNotes(t) : null) : [t, t+1, t+2, t+3, t+4]; return n && t >= cfg.lo && n[4] <= hi() ? n : null; };
+    let n = cfg.posMode === 'fixed' ? (mk(cfg.pos) || mk(cfg.pos + 1) || mk(cfg.pos - 1)) : null;
+    if (!n){ const all = []; for (let t = cfg.lo; t <= hi(); t++){ const x = mk(t); if (x) all.push(x); } n = all[rnd(all.length)]; }
+    return {notes:n.map(m => sharpN(m, 0)), ksig:0, where:noteKo(n[0]) + ' 자리' + (type === 'half' ? ' (반음)' : '')};
+  }
+  const minor = type === 'minor', list = minor ? MIN5 : MAJ; let key = list[rnd(list.length)], t = null;
+  if (cfg.posMode === 'fixed'){ const pc = ((cfg.pos % 12) + 12) % 12, k = list.find(x => x[2] === pc); if (k && cfg.pos + 7 <= hi()){ key = k; t = cfg.pos; } }
+  if (t == null) t = tonicIn(key[2], 7);
+  if (t == null) return pickPos('white');
+  return {notes:degrees(key, t, minor ? [0,2,3,5,7] : [0,2,4,5,7], [0,1,2,3,4]), ksig:key[3], where:keyKo(key, minor) + ' 자리 · ' + noteKo(t)};
 }
-/* 반음계 표준 운지(오른손): 검은 건반 3, 파·도 2, 나머지 흰 건반 1 */
-function chromF(m){ const pc = ((m % 12) + 12) % 12; return !isWhite(m) ? 3 : (pc === 5 || pc === 0) ? 2 : 1; }
-const cfName = s => 'cf' + s.map(chromF).join('');
+/* 반음계 표준 운지(오른손): 검은 건반 3, 파·도 2, 나머지 흰 건반 1. 조각의 맨 아래 음이 도·파면 그 아래에서 넘어올 엄지가 없으니 1 */
+function chromF(m, low){ const pc = ((m % 12) + 12) % 12; return !isWhite(m) ? 3 : ((pc === 5 || pc === 0) && m !== low) ? 2 : 1; }
 function makeTask(ff, tf, agg){
   const kinds = KINDS.filter(k => cfg.kinds[k]), kind = wpick(kinds, kinds.map(k => KIND_W[k])), reps = cfg.reps;
-  const fOf = d => ff[d] || 1;
-  if (kind === 'chromrun'){   // 반음계 조금 오르내리기: 올라가는 묶음과 내려오는 묶음이 번갈아 나온다
-    const L = Math.min(5 + rnd(4), hi() - cfg.lo + 1), s = cfg.lo + rnd(hi() - cfg.lo - L + 2), items = [], cuts = [0], rounds = Math.max(1, Math.round(reps / 2));
-    for (let r = 0; r < rounds; r++){ for (let i = 0; i < L; i++) items.push({m:s + i, f:chromF(s + i)}); cuts.push(items.length); for (let i = L - 2; i >= 1; i--) items.push({m:s + i, f:chromF(s + i)}); cuts.push(items.length); }
-    return {kind, name:'chromrun', label:'반음계 오르내리기 · ' + noteKo(s) + '–' + noteKo(s + L - 1), items, cuts};
+  const fOf = d => ff[d] || 1, T = (name, label, items, cuts, ksig) => ({kind, name, label, items, cuts, ksig:ksig || 0});
+  const half = Math.max(1, Math.round(reps / 2));
+  if (kind === 'scale' || kind === 'scalefrag'){
+    const minor = Math.random() < 0.4, key = (minor ? MIN : MAJ)[rnd(minor ? MIN.length : MAJ.length)], t = tonicIn(key[2], 12);
+    if (t != null){
+      const fg = digs(key[4]), sc = degrees(key, t, minor ? SC_MIN : SC_MAJ, [0,1,2,3,4,5,6,7]).map((x, i) => Object.assign(x, {f:fg[i]}));
+      if (kind === 'scale'){   // 한 옥타브를 올라가는 묶음과 내려오는 묶음이 번갈아
+        const items = [], cuts = [0]; for (let r = 0; r < half; r++){ items.push(...sc); cuts.push(items.length); items.push(...sc.slice(1, 7).reverse()); cuts.push(items.length); }
+        return T('sc' + (minor ? 'm' : 'M') + key[4], keyKo(key, minor) + (minor ? ' 화성단음계' : ' 음계') + ' · ' + noteKo(t) + '부터', items, cuts, key[3]);
+      }
+      // 엄지 넘기기 조각: 엄지가 3번이나 4번 밑으로 들어가는 자리의 앞뒤 네 음을 오르내린다
+      const cross = []; for (let i = 2; i <= 6; i++) if (fg[i] === 1 && fg[i-1] >= 3) cross.push(i);
+      if (cross.length){ const i = cross[rnd(cross.length)], g = sc.slice(i - 2, i + 2), unit = g.concat(g.slice(1, -1).reverse()), fs = g.map(x => x.f).join('');
+        return T('sf' + fs, keyKo(key, minor) + ' 엄지 넘기기 ' + fs.split('').join('-'), rep(unit, reps), evenCuts(unit.length, reps), key[3]); }
+    }
+  }
+  if (kind === 'arp' || kind === 'broken'){
+    const minor = Math.random() < 0.4, list = (minor ? MIN : MAJ).filter(k => kind === 'arp' || k[5] === '1235' && k[0].length === 1 && k[0] !== 'B'), key = list[rnd(list.length)], third = minor ? 3 : 4;
+    const inv = kind === 'broken' ? rnd(3) : 0, steps = [[0,third,7,12],[third,7,12,12+third],[7,12,12+third,19]][inv], lets = [[0,2,4,7],[2,4,7,9],[4,7,9,11]][inv];
+    const t = tonicIn(key[2], steps[3]);
+    if (t != null){
+      const fg = digs(kind === 'arp' ? key[5] : inv ? '1245' : '1235'), g = degrees(key, t, steps, lets).map((x, i) => Object.assign(x, {f:fg[i]})), unit = g.concat(g.slice(1, -1).reverse());
+      return kind === 'arp' ? T('ar' + key[5], keyKo(key, minor) + ' 아르페지오 · ' + noteKo(t) + '부터', rep(unit, reps), evenCuts(unit.length, reps), key[3])
+        : T('bc' + inv, keyKo(key, minor) + ' 펼친화음 ' + ['기본 자리','첫째 자리바꿈','둘째 자리바꿈'][inv], rep(unit, reps), evenCuts(unit.length, reps), key[3]);
+    }
+  }
+  if (kind === 'chromrun'){   // 반음계 조금 오르내리기: 올라갈 때는 올림표, 내려올 때는 내림표로 적는다
+    const L = Math.min(5 + rnd(4), hi() - cfg.lo + 1), s = cfg.lo + rnd(hi() - cfg.lo - L + 2), items = [], cuts = [0];
+    for (let r = 0; r < half; r++){ for (let i = 0; i < L; i++) items.push(sharpN(s + i, chromF(s + i, s))); cuts.push(items.length); for (let i = L - 2; i >= 1; i--) items.push(flatN(s + i, chromF(s + i, s))); cuts.push(items.length); }
+    return T('chromrun', '반음계 오르내리기 · ' + noteKo(s) + '–' + noteKo(s + L - 1), items, cuts);
   }
   if (kind === 'chromfrag'){   // 반음계 조각: 이어진 반음 서너 개를 되풀이. 느린 운지 조각이 더 자주
     const n = 3 + rnd(2), starts = []; for (let s = cfg.lo; s + n - 1 <= hi(); s++) starts.push(s);
-    const seg = s => Array.from({length:n}, (_, i) => s + i);
-    const s = wpick(starts, starts.map(x => (1 + patWeak(cfName(seg(x)), agg)) * mean(seg(x).map(m => fOf(chromF(m)))))), g = seg(s), r = Math.random();
-    const unit = r < 0.7 ? g.concat(g.slice(1, -1).reverse()) : r < 0.85 ? g : g.slice().reverse(), items = [];
-    for (let k = 0; k < reps; k++) for (const m of unit) items.push({m, f:chromF(m)});
-    return {kind, name:cfName(g), label:'반음계 조각 ' + g.map(chromF).join('-') + ' · ' + noteKo(s) + '부터', items, cuts:evenCuts(unit.length, reps)};
+    const seg = s => Array.from({length:n}, (_, i) => s + i), nm = s => 'cf' + seg(s).map(m => chromF(m, s)).join('');
+    const s = wpick(starts, starts.map(x => (1 + patWeak(nm(x), agg)) * mean(seg(x).map(m => fOf(chromF(m, x)))))), g = seg(s).map(m => sharpN(m, chromF(m, s))), r = Math.random();
+    const unit = r < 0.7 ? g.concat(g.slice(1, -1).reverse()) : r < 0.85 ? g : g.slice().reverse();
+    return T(nm(s), '반음계 조각 ' + g.map(x => x.f).join('-') + ' · ' + noteKo(s) + '부터', rep(unit, reps), evenCuts(unit.length, reps));
   }
-  const types = ['white','half'].filter(t => cfg.ptypes[t]), type = types[rnd(types.length)], notes = pickPos(type), pre = type === 'half' ? 'h' : '';
-  const where = ' · ' + noteKo(notes[0]) + ' 자리' + (type === 'half' ? ' (반음)' : ''), it = d => ({m:notes[d-1], f:d});
-  if (kind === 'pat'){
-    const p = wpick(PATS, PATS.map(p => focusW(digs(p)) * (1 + patWeak(pre + p, agg)) * mean(digs(p).map(fOf)))), u = digs(p), items = [];
-    for (let r = 0; r < reps; r++) items.push(...u.map(it));
-    return {kind, name:pre + p, label:p + ' 패턴' + where, items, cuts:evenCuts(u.length, reps)};
-  }
+  // 다섯 손가락 자리에서 치는 과제
+  const types = ['white','major','minor','half'].filter(t => cfg.ptypes[t]), type = types[rnd(types.length)], P = pickPos(type), pre = type === 'half' ? 'h' : '';
+  const it = d => Object.assign({}, P.notes[d-1], {f:d}), where = ' · ' + P.where;
   if (kind === 'mix'){
     const pr = wpick(PAIRS, PAIRS.map(p => focusW(digs(p)) * (1 + patWeak(pre + 'mix' + p, agg)) * mean(digs(p).map(fOf))));
-    const ab = Math.random() < 0.5 ? digs(pr) : digs(pr).reverse(), u = genShape().split('').map(x => x === 'a' ? ab[0] : ab[1]), items = [];
-    for (let r = 0; r < reps; r++) items.push(...u.map(it));
-    return {kind, name:pre + 'mix' + pr, label:pr[0] + '·' + pr[1] + ' 섞어치기' + where, items, cuts:evenCuts(u.length, reps)};
+    const ab = Math.random() < 0.5 ? digs(pr) : digs(pr).reverse(), u = genShape().split('').map(x => x === 'a' ? ab[0] : ab[1]).map(it);
+    return T(pre + 'mix' + pr, pr[0] + '·' + pr[1] + ' 섞어치기' + where, rep(u, reps), evenCuts(u.length, reps), P.ksig);
   }
   if (kind === 'same'){
     const items = [], cuts = [0]; let prev = 0;
-    for (let r = 0; r < reps; r++){ const pool = [1,2,3,4,5].filter(d => d !== prev), d = wpick(pool, pool.map(x => focusW([x]) * (tf[x] || fOf(x)))), n = 2 + rnd(5); for (let j = 0; j < n; j++) items.push(it(d)); cuts.push(items.length); prev = d; }
-    return {kind, name:pre + 'same', label:'같은 건반 연타' + where, items, cuts};
+    for (let r = 0; r < reps; r++){ const pool = [1,2,3,4,5].filter(d => d !== prev), d = wpick(pool, pool.map(x => focusW([x]) * (tf[x] || fOf(x)))), n = 3 + rnd(4); for (let j = 0; j < n; j++) items.push(it(d)); cuts.push(items.length); prev = d; }
+    return T(pre + 'same', '같은 건반 연타' + where, items, cuts, P.ksig);
   }
-  const items = [], cuts = [0], blocks = Math.max(1, Math.round(reps / 2)); let prev = 0;
-  for (let b = 0; b < blocks; b++){ const L = 5 + rnd(4); for (let i = 0; i < L; i++){ const pool = [1,2,3,4,5].filter(d => d !== prev), d = wpick(pool, pool.map(x => focusW([x]) * fOf(x))); items.push(it(d)); prev = d; } cuts.push(items.length); }
-  return {kind, name:pre + 'run', label:'낱음' + where, items, cuts};
+  if (kind === 'run'){
+    const items = [], cuts = [0]; let prev = 0;
+    for (let b = 0; b < half; b++){ const L = 5 + rnd(4); for (let i = 0; i < L; i++){ const pool = [1,2,3,4,5].filter(d => d !== prev), d = wpick(pool, pool.map(x => focusW([x]) * fOf(x))); items.push(it(d)); prev = d; } cuts.push(items.length); }
+    return T(pre + 'run', '낱음' + where, items, cuts, P.ksig);
+  }
+  const p = wpick(PATS, PATS.map(p => focusW(digs(p)) * (1 + patWeak(pre + p, agg)) * mean(digs(p).map(fOf)))), u = digs(p).map(it);
+  return Object.assign(T(pre + p, p + ' 패턴' + where, rep(u, reps), evenCuts(u.length, reps), P.ksig), {kind:'pat'});
 }
 function patName(k){
   if (k === 'chromrun') return '반음계 오르내리기';
   if (/^cf/.test(k)) return '반음계 조각 ' + k.slice(2).split('').join('-');
+  if (/^sc[Mm]/.test(k)) return (k[2] === 'm' ? '화성단음계 ' : '음계 ') + k.slice(3);
+  if (/^sf/.test(k)) return '엄지 넘기기 ' + k.slice(2).split('').join('-');
+  if (/^ar/.test(k)) return '아르페지오 ' + k.slice(2);
+  if (/^bc/.test(k)) return '펼친화음 ' + ['기본 자리 1235','첫째 자리바꿈 1245','둘째 자리바꿈 1245'][+k[2]];
   const h = k[0] === 'h', b = h ? k.slice(1) : k, n = b === 'same' ? '같은 건반 연타' : b === 'run' ? '낱음' : /^mix/.test(b) ? b[3] + '·' + b[4] + ' 섞어치기' : b;
   return n + (h ? ' (반음 자리)' : '');
+}
+
+/* ───────── 악보 그리기(v0.05부터) ─────────
+   지금 묶음을 한 마디로, 그다음 묶음을 흐리게 다음 마디로 그린다. 손가락 번호는 음표 위 한 줄에.
+   임시표는 마디 안에서 조표·앞선 임시표와 달라질 때만 붙인다. 음자리표·임시표 모양은 GNU FreeFont(FreeSerif)의 글리프 윤곽 */
+const GLYPH = {"g":{"d":"M314 898Q344 1003 344 1070Q344 1123 307 1157Q270 1191 217 1191Q167 1191 130 1162Q93 1132 93 1090Q93 1060 114 1034Q134 1007 164 1007Q193 1007 212 1028Q230 1050 230 1078Q230 1140 160 1140Q178 1168 218 1168Q233 1168 248 1164Q264 1159 281 1148Q298 1137 308 1114Q319 1090 319 1057Q319 1036 291 906Q269 912 236 912Q139 912 70 840Q0 768 0 668Q0 633 12 597Q23 561 38 534Q52 506 80 472Q109 437 128 416Q148 396 183 361Q160 279 160 211Q160 121 193 60Q226 0 259 0Q269 0 282 13Q294 26 306 49Q318 72 326 110Q335 147 335 190Q335 349 222 453L248 571Q264 568 277 568Q338 568 380 618Q422 667 422 738Q422 856 314 898ZM306 154Q306 99 274 99Q238 99 213 152Q188 205 188 270Q188 312 201 343Q239 320 272 260Q306 201 306 154ZM378 772Q378 717 346 684Q314 651 263 651L308 877Q378 848 378 772ZM287 883 241 653Q214 659 192 686Q169 713 169 742Q169 757 175 772Q181 786 190 796Q198 806 207 814Q216 822 222 826Q228 829 228 829L220 834Q187 825 158 794Q128 763 128 716Q128 669 158 630Q187 590 223 577L205 470Q48 601 48 723Q48 796 103 845Q158 894 228 894Q245 894 287 883Z","w":422,"h":1191},"f":{"d":"M489 53Q507 53 520 66Q532 79 532 96Q532 113 518 126Q504 139 488 139Q446 139 446 94Q446 76 459 64Q472 53 489 53ZM532 288Q532 307 519 320Q506 333 489 333Q446 333 446 288Q446 272 458 259Q471 246 489 246Q507 246 520 260Q532 274 532 288ZM210 0Q291 0 346 56Q401 111 401 188Q401 226 390 262Q380 298 357 330Q334 363 311 390Q288 417 251 444Q214 471 189 490Q164 508 122 531Q79 554 60 564Q42 573 5 591L0 575Q1 574 27 557Q53 540 69 530Q85 519 116 494Q148 469 169 448Q190 426 216 394Q243 361 259 330Q275 299 286 259Q298 219 298 179Q298 22 187 22Q150 22 124 32Q98 41 86 55Q75 69 70 80Q65 90 65 98Q65 113 85 113Q93 113 104 110Q115 106 119 106Q146 106 164 123Q182 140 182 165Q182 194 160 213Q138 232 108 232Q69 232 44 209Q19 186 19 150Q19 84 76 42Q132 0 210 0Z","w":532,"h":591},"sharp":{"d":"M315 651 269 669V868L225 884V685L88 738V937L44 954V755L0 771V675L44 658V413L0 430V334L44 317V86L88 69V299L225 246V16L269 0V229L315 211V309L269 327V571L315 553ZM225 587V343L88 396V641Z","w":315,"h":954},"flat":{"d":"M166 361Q219 361 246 394Q273 427 273 485Q273 529 244 568Q214 607 136 685Q59 763 0 836V19L43 0V400Q92 361 166 361ZM176 494Q176 429 127 429Q103 429 78 444Q54 458 43 483V715Q103 647 140 588Q176 528 176 494Z","w":273,"h":836},"nat":{"d":"M268 948 224 965V672L0 762V19L43 0V331L268 242ZM224 582V347L43 421V656Z","w":268,"h":965}};
+const SP = 11, STAFF_TOP = 58, STAFF_H = 136, NUM_Y = 22, FONT_SP = 189;   // 줄 간격, 맨 윗줄 y, 그림 높이, 번호 줄 y, 글리프에서의 줄 간격
+const SHARP_ST = [45,42,46,43,40,44,41], FLAT_ST = [41,44,40,43,39,42,38];   // 높은음자리표 조표 자리(올림표 파도솔레라미시, 내림표 시미라레솔도파)
+function drawStaff(host, opt){
+  // opt: {measures:[{items, dim, done, cur}], ksig, ghost:{m}|null, single:{st,acc}|null}
+  host.replaceChildren();
+  const hpx = host.clientHeight || 150, wpx = host.clientWidth || 600, W = Math.max(260, wpx * STAFF_H / hpx);
+  const s = svg('svg', {viewBox:'0 0 ' + W.toFixed(0) + ' ' + STAFF_H, role:'img', 'aria-label':'칠 음표'});
+  const all = opt.measures.flatMap(m => m.items), sts = all.map(x => x.st), bass = sts.length && mean(sts) < 35;
+  const bot = bass ? 25 : 37, yOf = st => STAFF_TOP + 4 * SP - (st - bot) * SP / 2;      // 맨 아랫줄: 높은음자리 미4, 낮은음자리 솔2
+  const ink = 'var(--ink)', P = (d, x, y, k, fill, op) => { const p = svg('path', {d, transform:'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') scale(' + k.toFixed(4) + ')'}); p.style.fill = fill || ink; if (op != null) p.style.opacity = op; s.append(p); return p; };
+  for (let i = 0; i < 5; i++) s.append(svg('line', {class:'sl', x1:4, x2:W - 4, y1:STAFF_TOP + i * SP, y2:STAFF_TOP + i * SP}));
+  // 음자리표: 글리프의 기준선(y=0)이 맨 아랫줄이 되게
+  const kc = SP / FONT_SP, g = bass ? GLYPH.f : GLYPH.g, base = bass ? 757 : 900;
+  P(g.d, 12, STAFF_TOP + 4 * SP - base * kc, kc);
+  let x = 12 + g.w * kc + 9;
+  // 조표
+  const acc = (name, cx, cy, fill, op) => { const a = GLYPH[name], hgt = name === 'flat' ? 2.5 * SP : 2.9 * SP, k = hgt / a.h, cy0 = name === 'flat' ? 0.76 : 0.5; P(a.d, cx - a.w * k / 2, cy - a.h * k * cy0, k, fill, op); };
+  const n = Math.abs(opt.ksig || 0), sharp = (opt.ksig || 0) > 0, sig = {};
+  for (let i = 0; i < n; i++){ const st = (sharp ? SHARP_ST : FLAT_ST)[i] - (bass ? 14 : 0); acc(sharp ? 'sharp' : 'flat', x + 5, yOf(st)); sig[((st % 7) + 7) % 7] = sharp ? 1 : -1; x += 11; }
+  x += 12;
+  // 마디: 좁은 화면(세로)에서는 지금 마디만
+  const ms = opt.measures.filter((m, i) => i === 0 || W > 540), total = ms.reduce((a, m) => a + m.items.length, 0) + (ms.length - 1) * 0.6;
+  // 임시표가 붙을 음을 먼저 가려서(마디 안에서 조표·앞선 임시표와 달라질 때), 좁은 화면에서는 그 앞에 자리를 조금 더 준다
+  let nAcc = 0;
+  const flags = ms.map(mz => { const byst = {}; return mz.items.map(it => { const L = ((it.st % 7) + 7) % 7, have = it.st in byst ? byst[it.st] : (sig[L] || 0), show = it.acc !== have; byst[it.st] = it.acc; if (show) nAcc++; return show; }); });
+  const room = (W - x - 14) / Math.max(1, total), pad = room < 40 ? 9 : 0;
+  const dx = Math.max(20, Math.min(50, (W - x - 14 - nAcc * pad) / Math.max(1, total)));
+  let curX = null, curSt = null;
+  ms.forEach((mz, mi) => {
+    mz.items.forEach((it, i) => {
+      if (flags[mi][i]) x += pad;
+      const cx = x + dx / 2, cy = yOf(it.st), isCur = i === mz.cur, op = mz.dim ? 0.5 : i < mz.done ? 0.3 : 1, col = isCur ? 'var(--f' + it.f + ')' : ink;
+      if (isCur){ const r = svg('rect', {x:(x + 2 - (flags[mi][i] ? pad : 0)).toFixed(1), y:2, width:(dx - 4 + (flags[mi][i] ? pad : 0)).toFixed(1), height:STAFF_H - 4, rx:7}); r.style.fill = 'var(--f' + it.f + ')'; r.style.opacity = 0.14; s.append(r); curX = cx; curSt = it.st; }
+      for (let l = bot - 2; l >= it.st; l -= 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));              // 아래 덧줄
+      for (let l = bot + 10; l <= it.st; l += 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));           // 위 덧줄
+      if (flags[mi][i]) acc(it.acc > 0 ? 'sharp' : it.acc < 0 ? 'flat' : 'nat', cx - 14, cy, col, op);
+      const e = svg('ellipse', {cx:cx.toFixed(1), cy:cy.toFixed(1), rx:6.6, ry:4.7, transform:'rotate(-20 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')'}); e.style.fill = col; e.style.opacity = op; s.append(e);
+      const up = it.st < bot + 4, sx = up ? cx + 6 : cx - 6, st2 = svg('line', {x1:sx, x2:sx, y1:cy + (up ? -1.5 : 1.5), y2:cy + (up ? -3.4 : 3.4) * SP, 'stroke-width':1.5}); st2.style.stroke = col; st2.style.opacity = op; s.append(st2);
+      const t = svg('text', {class:'fnum' + (isCur ? ' cur' : ''), x:cx.toFixed(1), y:NUM_Y, 'text-anchor':'middle'}); t.textContent = String(it.f); t.style.fill = 'var(--f' + it.f + ')'; t.style.opacity = mz.dim ? 0.6 : i < mz.done ? 0.35 : 1; s.append(t);
+      x += dx;
+    });
+    const bl = svg('line', {class:'sl', x1:x + (mi < ms.length - 1 ? dx * 0.3 : 4), x2:x + (mi < ms.length - 1 ? dx * 0.3 : 4), y1:STAFF_TOP, y2:STAFF_TOP + 4 * SP}); s.append(bl); x += dx * 0.6;
+  });
+  if (opt.single){   // 새 건반 저장 안내: 누를 음 하나를 주황색 온음표로
+    const cx = x + 30, cy = yOf(opt.single.st), col = 'var(--f-ring)';
+    for (let l = bot - 2; l >= opt.single.st; l -= 2) s.append(svg('line', {class:'sl', x1:cx - 12, x2:cx + 12, y1:yOf(l), y2:yOf(l)}));
+    for (let l = bot + 10; l <= opt.single.st; l += 2) s.append(svg('line', {class:'sl', x1:cx - 12, x2:cx + 12, y1:yOf(l), y2:yOf(l)}));
+    if (opt.single.acc) acc(opt.single.acc > 0 ? 'sharp' : 'flat', cx - 16, cy, col);
+    const e = svg('ellipse', {cx, cy, rx:7.6, ry:5, fill:'none', 'stroke-width':2.6}); e.style.stroke = col; s.append(e);
+  }
+  if (opt.ghost && curX != null){   // 틀린 건반: 들린 음을 지금 음표 자리에 빨갛게 잠깐
+    const gst = isWhite(opt.ghost.m) ? stWhite(opt.ghost.m) : stWhite(opt.ghost.m - 1), cy = yOf(gst), cx = curX;
+    for (let l = bot - 2; l >= gst; l -= 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));
+    for (let l = bot + 10; l <= gst; l += 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));
+    if (!isWhite(opt.ghost.m)) acc('sharp', cx - 14, cy, 'var(--bad)');
+    const e = svg('ellipse', {cx, cy, rx:6.6, ry:4.7, transform:'rotate(-20 ' + cx + ' ' + cy + ')'}); e.style.fill = 'var(--bad)'; s.append(e);
+  }
+  host.append(s);
 }
 
 /* ───────── 세션 ───────── */
@@ -882,7 +1038,7 @@ function finish(partial){
   for (const k of Object.keys(S.pats)){ const x = S.pats[k]; pats[k] = {n:x.n, iki:r0(x.sum / x.n), err:x.err}; }
   for (const k of Object.keys(S.pairs)){ const x = S.pairs[k]; pairs[k] = {n:x.n, iki:r0(x.sum / x.n)}; }
   const rec = {id:'s' + ts, ts, v:APP_V, range:[cfg.lo, hi()],
-    cfg:{tasks:cfg.tasks, reps:cfg.reps, focus:cfg.focus, cap:cfg.cap, kinds:KINDS.filter(k => cfg.kinds[k]).join(','), ptypes:['white','half'].filter(t => cfg.ptypes[t]).join(','), posMode:cfg.posMode},
+    cfg:{tasks:cfg.tasks, reps:cfg.reps, focus:cfg.focus, cap:cfg.cap, kinds:KINDS.filter(k => cfg.kinds[k]).join(','), ptypes:PTYPES.filter(t => cfg.ptypes[t]).join(','), posMode:cfg.posMode},
     tasksDone, npm:iki ? r0(60000 / iki) : null, iki:iki ? r0(iki) : null, acc:+(S.ok / (S.ok + S.errs)).toFixed(4),
     fingers, taps, pats, pairs, sym:S.sym, symAt:S.symAt, miss:S.miss, fast:S.fast, unsure:S.unsure, sim:S.simN ? +(S.simSum / S.simN).toFixed(3) : null, dur:r0(S.tEnd - S.t0 - S.calTime)};
   sessions.push(rec); lastRec = rec; const okSave = save();
@@ -900,9 +1056,12 @@ async function arm(){
 }
 
 /* ───────── 화면: 훈련 ───────── */
-let kbMap = {};
+let kbMap = {}, ghost = null, ghostTimer = null;
 function setMsg(t){ $('msg').textContent = t; }
-function flashKey(m, cls){ const k = kbMap[m]; if (!k) return; k.classList.remove('hit', 'wrong'); void k.offsetWidth; k.classList.add(cls); }
+function flashKey(m, cls){
+  if (cls === 'wrong' && cfg.view !== 'keys'){ ghost = {m}; clearTimeout(ghostTimer); ghostTimer = setTimeout(() => { ghost = null; if (view === 'train') renderTrain(); }, 550); renderTrain(); }
+  const k = kbMap[m]; if (!k) return; k.classList.remove('hit', 'wrong'); void k.offsetWidth; k.classList.add(cls);
+}
 function blockOf(task, p){ let b = 0; while (b < task.cuts.length - 2 && p >= task.cuts[b+1]) b++; return b; }
 const shortKo = m => NOTE_KO[((m % 12) + 12) % 12];
 function fillSeq(host, items, done, cur){
@@ -925,16 +1084,19 @@ function renderTrain(){
   $('btnStart').className = 'btn' + (active ? '' : ' primary');
   $('btnSym').disabled = phase !== 'running';
   $('navCal').disabled = $('navSet').disabled = $('navLog').disabled = phase === 'running';
-  kbMap = drawKb($('kb'));
+  $('stage').setAttribute('data-view', cfg.view);
+  $('stage').toggleAttribute('data-need', active && need.length > 0);
+  kbMap = cfg.view === 'score' ? {} : drawKb($('kb'));
   if (active && need.length){   // 새 건반 저장: 과제 대신 안내를 보여 준다
     const m = need[0];
     $('seqName').textContent = task.label; $('seqBlock').textContent = '새 건반 ' + (needTotal - need.length + 1) + ' / ' + needTotal;
     $('seq').replaceChildren(el('span', {class:'needmsg'}, noteKo(m) + (isWhite(m) ? ' 건반' : ' 건반(검은 건반)') + '을 2번, 한 번씩 끊어서 눌러 줘  ', el('span', {class:'dots'}, '●'.repeat(Math.min(needSt.hits.length, CAL_N)) + '○'.repeat(Math.max(0, CAL_N - needSt.hits.length)))));
     $('seqNext').replaceChildren();
+    if (cfg.view !== 'keys'){ const x = task.items.find(q => q.m === m) || sharpN(m, 0); drawStaff($('staff'), {measures:[], ksig:0, single:{st:x.st, acc:x.acc}}); }
     for (let k = cfg.lo; k <= hi(); k++) if (kbMap[k] && tpls[k - cfg.lo]) kbMap[k].classList.add('saved');
     if (kbMap[m]) kbMap[m].classList.add('calk');
     $('msg').textContent = needMsg || '이 과제에 처음 나오는 건반이야. 소리를 먼저 저장하고 나서 과제를 시작해.';
-    renderGauges(); $('heard').textContent = '초록은 이미 저장된 건반, 주황은 지금 누를 건반'; return;
+    renderGauges(); $('heard').textContent = cfg.view === 'score' ? noteKo(m) + (isWhite(m) ? '' : ' (검은 건반)') + ' · 주황 음표가 지금 누를 건반' : '초록은 이미 저장된 건반, 주황은 지금 누를 건반'; return;
   }
   if (task && phase !== 'done'){
     const b = blockOf(task, pos), a = task.cuts[b], z = task.cuts[b+1];
@@ -942,15 +1104,16 @@ function renderTrain(){
     fillSeq($('seq'), task.items.slice(a, z), active ? pos - a : 0, active ? pos - a : -1);
     let nx = null; if (b + 2 < task.cuts.length) nx = task.items.slice(z, task.cuts[b+2]); else if (queue[qi+1]) nx = queue[qi+1].items.slice(0, queue[qi+1].cuts[1]);
     fillSeq($('seqNext'), nx || [], 0, -1);
+    if (cfg.view !== 'keys') drawStaff($('staff'), {ksig:task.ksig, ghost, measures:[{items:task.items.slice(a, z), done:active ? pos - a : 0, cur:active ? pos - a : -1}].concat(nx ? [{items:nx, dim:true, done:0, cur:-1}] : [])});
     // 건반 줄: 이 과제에서 쓰는 건반마다 손가락 번호를 얹고, 지금 칠 건반은 칠하고, 그다음 건반은 테두리로
     const fm = {}; for (const x of task.items) if (!(x.m in fm)) fm[x.m] = x.f;
     for (const m of Object.keys(fm)){ const k = kbMap[m]; if (k){ k.classList.add('f' + fm[m]); k.prepend(el('span', {class:'fn'}, String(fm[m]))); } }
     const cur = task.items[pos], nxt = task.items[pos + 1];
     if (cur && kbMap[cur.m]) kbMap[cur.m].classList.add('cur');
     if (active && nxt && nxt.m !== cur.m && kbMap[nxt.m]) kbMap[nxt.m].classList.add('nx');
-  } else { $('seqName').textContent = ''; $('seqBlock').textContent = ''; $('seq').replaceChildren(); $('seqNext').replaceChildren(); }
+  } else { $('seqName').textContent = ''; $('seqBlock').textContent = ''; $('seq').replaceChildren(); $('seqNext').replaceChildren(); $('staff').replaceChildren(); }
   $('msg').textContent = phase === 'idle' ? '시작을 누른 뒤 첫 음을 치면 시간이 흘러.' + (calReady() ? '' : ' 처음 나오는 건반은 그때 소리부터 저장해.')
-    : phase === 'ready' ? '준비됐어. 색이 칠해진 건반을 치면 시작해.'
+    : phase === 'ready' ? '준비됐어. 색이 칠해진 음을 치면 시작해.'
     : phase === 'running' ? (fastNow ? '빠름: 상한(' + cfg.cap + 'ms)보다 빨리 쳤어.' : '')
     : '세션 끝. 다시 하려면 새 세션.';
   renderGauges(); renderHeard();
@@ -1066,7 +1229,8 @@ function renderHistory(){
 }
 
 /* ───────── 설정 ───────── */
-const KIND_ID = {pat:'kPat', mix:'kMix', same:'kSame', run:'kRun', chromrun:'kChromrun', chromfrag:'kChromfrag'};
+const KIND_ID = {pat:'kPat', mix:'kMix', same:'kSame', run:'kRun', scale:'kScale', scalefrag:'kScalefrag', arp:'kArp', broken:'kBroken', chromrun:'kChromrun', chromfrag:'kChromfrag'};
+const PT_ID = {white:'ptWhite', major:'ptMajor', minor:'ptMinor', half:'ptHalf'};
 function fillPosSel(){ const sel = $('posSel'); sel.replaceChildren(); for (let m = cfg.lo; m + 4 <= hi(); m++) sel.append(el('option', {value:String(m)}, '엄지 ' + noteKo(m))); cfg.pos = Math.min(hi() - 4, Math.max(cfg.lo, cfg.pos)); sel.value = String(cfg.pos); }
 function syncSettings(){
   for (const r of document.querySelectorAll('input[name=tasks]')) r.checked = +r.value === cfg.tasks;
@@ -1077,7 +1241,8 @@ function syncSettings(){
   $('sens').value = cfg.sens; $('sensOut').textContent = String(cfg.sens);
   $('gate').value = cfg.gate; $('gateOut').textContent = cfg.gate + ' dB';
   for (const k of KINDS) $(KIND_ID[k]).checked = cfg.kinds[k];
-  $('ptWhite').checked = cfg.ptypes.white; $('ptHalf').checked = cfg.ptypes.half;
+  for (const t of PTYPES) $(PT_ID[t]).checked = cfg.ptypes[t];
+  for (const r of document.querySelectorAll('input[name=view]')) r.checked = r.value === cfg.view;
   $('posSel').hidden = cfg.posMode !== 'fixed'; $('posSel').value = String(cfg.pos);
   $('loSel').value = String(cfg.lo); $('octSel').value = String(cfg.oct);
 }
@@ -1091,7 +1256,8 @@ $('cap').addEventListener('input', () => { cfg.cap = +$('cap').value; settingCha
 $('sens').addEventListener('input', () => { cfg.sens = +$('sens').value; settingChanged(false); });
 $('gate').addEventListener('input', () => { cfg.gate = +$('gate').value; settingChanged(false); });
 for (const k of KINDS) $(KIND_ID[k]).addEventListener('change', () => { cfg.kinds[k] = $(KIND_ID[k]).checked; if (!KINDS.some(x => cfg.kinds[x])) cfg.kinds[k] = true; settingChanged(true); });
-for (const [id, t] of [['ptWhite','white'],['ptHalf','half']]) $(id).addEventListener('change', () => { cfg.ptypes[t] = $(id).checked; if (!cfg.ptypes.white && !cfg.ptypes.half) cfg.ptypes[t] = true; settingChanged(true); });
+for (const t of PTYPES) $(PT_ID[t]).addEventListener('change', () => { cfg.ptypes[t] = $(PT_ID[t]).checked; if (!PTYPES.some(x => cfg.ptypes[x])) cfg.ptypes[t] = true; settingChanged(true); });
+for (const r of document.querySelectorAll('input[name=view]')) r.addEventListener('change', () => { cfg.view = r.value; settingChanged(false); });
 function rangeChanged(){
   cfg.lo = +$('loSel').value; cfg.oct = +$('octSel').value; while (hi() > 108) cfg.oct--;
   loadTpls(); fillPosSel(); calQ = []; calHits = []; if (phase === 'done') phase = 'idle'; newQueue(); save(); syncSettings(); renderCal();
@@ -1151,10 +1317,11 @@ try{ adopt(JSON.parse(localStorage.getItem(LS) || 'null'), false); }catch(e){}
 loadTpls(); fillPosSel(); newQueue(); syncSettings();
 $('ver').textContent = 'v' + (APP_V / 100).toFixed(2);
 renderTrain(); renderResults(null);
+if ((location.protocol === 'https:' || location.hostname === 'localhost') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 /* 시험용: 마이크 없이 소리 표본을 직접 넣는다 */
 window.__pb = { feed(block, fs){ if (!det){ det = new NoteDetector(fs, onEv); applyDet(); micOn = true; micInfo = fs + ' Hz, 시험 입력'; setMic('켜짐 (시험 입력)'); } det.feed(block); },
   state: () => ({phase, view, qi, pos, n:queue.length, task:queue[qi], need:need.slice(), calKey:calKey(), calLeft:calQ.length, calHits:calHits.length, calReady:calReady(), sessions:sessions.length, ok:S ? S.ok : 0, errs:S ? S.errs : 0, lo:cfg.lo, hi:hi(), calMsg}),
-  snapshot, queue: () => queue, dbg: () => dbg, calAuto, newQueue, cfg: () => cfg };
+  snapshot, queue: () => queue, dbg: () => dbg, calAuto, newQueue, cfg: () => cfg, setView: v => { cfg.view = v; renderTrain(); }, fakeCal: () => { for (let m = cfg.lo; m <= hi(); m++){ const f = new Float32Array(FEAT_N); f[(m * 37) % FEAT_N] = 1; cal.keys[m] = {tpl:featPack(f), ts:1, heard:m}; } loadTpls(); }, makeTask: () => makeTask({}, {}, {}) };
 function onEv(ev){ if (view === 'cal'){ calEvent(ev); return; } if (view === 'train' && (phase === 'ready' || phase === 'running')) trainEvent(ev); }
 })();
 </script>
