@@ -33,7 +33,7 @@
   }
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;word-break:keep-all}
 .app{height:100vh;height:100dvh;max-width:1180px;margin:0 auto;padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 h1{font-size:18px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap}
@@ -614,7 +614,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 14;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 15;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -783,7 +783,10 @@ function showView(v){
   if (v === 'cal') renderCal();
   if (v === 'log') renderHistory();
   if (v === 'train') renderTrain();
+  fixScroll(); if (v === 'train') requestAnimationFrame(() => { fixScroll(); renderTrain(); });   // v0.15: 화면을 바꾸면 문서 스크롤을 맨 위로, 자리 잡힌 뒤 악보를 다시 그린다
 }
+/* 설정 화면에서 스크롤·입력하다 넘어오면 문서 전체가 아래로 밀린 채 남는 일이 있어서(머리 줄이 위로 사라짐) 문서 스크롤은 늘 0으로 둔다. 각 화면 안에서만 스크롤 */
+function fixScroll(){ try{ window.scrollTo(0, 0); if (document.scrollingElement) document.scrollingElement.scrollTop = 0; document.body.scrollTop = 0; }catch(e){} }
 
 /* ───────── 세팅: 건반마다 서로 닮은 타건 2번을 모아 평균을 저장 ───────── */
 const CAL_N = 2, CAL_SAME = 0.6, CAL_OTHER = 0.75;
@@ -1682,7 +1685,9 @@ $('fileIn').addEventListener('change', async () => {
   $('fileIn').value = '';
 });
 window.addEventListener('pagehide', stopMic);
-window.addEventListener('resize', () => { if (view === 'train') renderTrain(); });
+window.addEventListener('resize', () => { fixScroll(); if (view === 'train') renderTrain(); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)) return; fixScroll(); });
+window.addEventListener('scroll', () => { if (window.scrollY) fixScroll(); }, {passive:true});
 
 /* ───────── 시작 ───────── */
 { const sel = $('loSel'); for (const m of [36,48,60,72,84]) sel.append(el('option', {value:String(m)}, noteKo(m) + '부터')); }
