@@ -127,7 +127,7 @@ button,select,input{font:inherit;color:inherit}
 .meter{height:5px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
 .meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--muted);border-radius:3px}
 .actions{display:grid;gap:8px}
-.actions{grid-template-columns:1.2fr 1fr 1.3fr;align-items:stretch}
+.actions{grid-template-columns:1.1fr 1fr 1fr 1.2fr;align-items:stretch}
 .actions .seg{align-self:center}
 .actions .seg span{padding:10px 9px;font-size:14px}
 .actions .seg input:disabled + span{opacity:.5;cursor:default}
@@ -268,6 +268,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     </section>
     <div class="actions">
       <button class="btn sym" id="btnSym" type="button" disabled>증상 발현</button>
+      <button class="btn" id="btnUndo" type="button" disabled>방금 음 취소</button>
       <button class="btn" id="btnFix" type="button" disabled>인식 고치기</button>
       <button class="btn primary" id="btnStart" type="button">시작</button>
     </div>
@@ -334,6 +335,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
           <label><input type="checkbox" id="kTap"> 연타 집중 (길게·손가락 바꿔 치기)</label>
           <label><input type="checkbox" id="kLeap"> 도약 (다른 과제에 섞임 · 도약만 켜면 도약 과제)</label>
         </div></div>
+      <div class="row"><label for="leapMin">도약 기준 (같은 손가락이 옮겨 가는 거리)</label><div class="ctl"><input type="range" id="leapMin" min="1" max="7" step="1"><output id="leapMinOut"></output></div></div>
       <div class="row"><label>손가락 묶음</label>
         <div class="seg" id="grpSeg" role="radiogroup" aria-label="손가락 묶음">
           <label><input type="radio" name="grp" value=""><span>전체</span></label>
@@ -619,7 +621,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 12;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 13;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -653,7 +655,7 @@ const isNormal = r => !(r.cfg && (r.cfg.grp || (r.cfg.mode && r.cfg.mode !== 'no
 const modeOf = r => (r.cfg && r.cfg.mode) || 'normal';   // 손가락 묶음 집중(v0.08부터): 끔 / 234 / 345 / 45
 const KINDS = ['pat','mix','same','run','scale','scalefrag','arp','broken','chromrun','chromfrag','trill','tap','leap'];
 const POS_KINDS = ['pat','mix','same','run','trill','tap'];   // 다섯 손가락 자리에서 만드는 과제: 손가락 묶음이 적용된다
-let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, posMode:'roam', pos:60, grp:'', mode:'normal', trillPairs:{12:true, 23:true, 34:true, 45:true, 13:true, 24:true, 35:true}, trillHold:true,
+let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, posMode:'roam', pos:60, grp:'', mode:'normal', leapMin:2, trillPairs:{12:true, 23:true, 34:true, 45:true, 13:true, 24:true, 35:true}, trillHold:true,
   kinds:{pat:true, mix:true, same:true, run:true, scale:true, scalefrag:true, arp:true, broken:true, chromrun:true, chromfrag:true, trill:true, tap:true, leap:true}, ptypes:{white:true, major:true, minor:true, half:false}, view:'score'};
 let cal = {keys:{}};   // keys[건반 번호] = {tpl:저장 소리, ts, heard:세팅 때 들린 음}
 let sessions = [];
@@ -682,6 +684,7 @@ function adopt(d, merge){
     cfg.mode = 'normal';   // v0.11부터 모드 없음: 트릴·연타는 과제 종류로
     if (c.trillPairs && typeof c.trillPairs === 'object'){ for (const k of Object.keys(cfg.trillPairs)) cfg.trillPairs[k] = c.trillPairs[k] !== false; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[23] = true; }
     cfg.trillHold = c.trillHold !== false;
+    cfg.leapMin = Math.min(7, Math.max(1, num(c.leapMin, 2)));
     cfg.posMode = c.posMode === 'fixed' ? 'fixed' : 'roam'; cfg.pos = Math.min(hi() - 4, Math.max(cfg.lo, num(c.pos, cfg.lo)));
   }
   const dc = d.cal;
@@ -981,7 +984,15 @@ function makeTapTask(ff, tf, agg){
 }
 /* 과제 고르기(v0.11부터): 트릴·연타·도약도 과제 종류 중 하나. 손가락 묶음을 골랐으면 다섯 손가락 자리 과제만.
    도약은 다른 과제와 결합된다: 다른 종류도 켜져 있으면 과제의 60%에 도약을 섞고, 도약만 켜져 있으면 1~2음씩 치고 옮기는 도약 과제 */
-function makeTask(ff, tf, agg){
+/* 도약 표시(v0.13부터): 같은 손가락이 이 과제에서 바로 전에 친 건반에서 leapMin 반음 이상 떨어진 건반을 치면 손을 옮긴 것으로 본다. 값 = 옮긴 반음 수 */
+/* 음계·아르페지오·반음계는 엄지 넘기기로 손가락이 원래 옮겨 다니니, 도약 섞기로 두 자리가 이어지는 곳만 본다 */
+function markLeaps(t){
+  const last = {}, pos5 = POS_KINDS.includes(t.kind) || t.kind === 'leap' || t.kind === 'tapsame' || t.kind === 'tapsub';
+  for (const x of t.items){ delete x.leap; const p = last[x.f]; if (p != null && Math.abs(x.m - p) >= cfg.leapMin && (pos5 || x.jn)) x.leap = Math.abs(x.m - p); last[x.f] = x.m; }
+  return t;
+}
+function makeTask(ff, tf, agg){ return markLeaps(pickTask(ff, tf, agg)); }
+function pickTask(ff, tf, agg){
   let base = KINDS.filter(k => cfg.kinds[k] && k !== 'leap'); if (cfg.grp) base = base.filter(k => POS_KINDS.includes(k));
   if (!base.length){ if (cfg.kinds.leap) return makeLeapTask(ff); return makeGroupTask(ff, tf, agg); }   // 묶음에 맞는 종류가 하나도 안 켜져 있으면 묶음 과제로
   const kind = wpick(base, base.map(k => KIND_W[k])), gen = () => makeKindTask(kind, ff, tf, agg);
@@ -993,18 +1004,11 @@ const centerOf = t => mean(t.items.map(x => x.m));
 function leapify(t, gen){
   let u = null; for (let i = 0; i < 30; i++){ const c = gen(); if (Math.abs(centerOf(c) - centerOf(t)) >= 8){ u = c; break; } }
   if (!u) return t;
-  const shift = Math.round(Math.abs(centerOf(u) - centerOf(t)));   // 손 자리(다섯 음 가운데)가 옮겨 가는 거리, 반음
+  /* v0.13: 화면의 묶음(마디) 하나 안에 두 자리가 다 들어가게 한다. 묶음마다 앞 과제 조각 + 뒤 과제 조각(각 최대 8음), 홀수 묶음은 순서를 바꿔서 위아래로 오간다 */
   const blocks = x => { const out = []; for (let b = 0; b + 1 < x.cuts.length; b++) out.push(x.items.slice(x.cuts[b], x.cuts[b+1])); return out; };
-  const A = blocks(t), B = blocks(u), nA = Math.max(1, Math.ceil(A.length / 2)), nB = Math.max(1, Math.ceil(B.length / 2)), a = A.slice(0, nA), b = B.slice(0, nB);
-  const items = [], cuts = [0]; let side = 0, ia = 0, ib = 0;
-  while (ia < a.length || ib < b.length){
-    const src = side === 0 ? a : b; let take = 1 + rnd(2), first = true;
-    while (take-- > 0 && (side === 0 ? ia < a.length : ib < b.length)){
-      const blk = (side === 0 ? a[ia++] : b[ib++]).map((x, j) => Object.assign({}, x, j === 0 && first && items.length ? {leap:shift} : {}));
-      first = false; items.push(...blk); cuts.push(items.length);
-    }
-    side = 1 - side; if (side === 0 && ia >= a.length) side = 1; if (side === 1 && ib >= b.length) side = 0;
-  }
+  const A = blocks(t), B = blocks(u), n = Math.max(1, Math.min(A.length, B.length)), cut8 = blk => blk.length > 8 ? blk.slice(0, blk.length % 2 === 0 ? 8 : 7) : blk;
+  const items = [], cuts = [0];
+  for (let b = 0; b < n; b++){ const x = cut8(A[b % A.length]), y = cut8(B[b % B.length]); for (const q of (b % 2 ? [y, x] : [x, y])) items.push(...q.map((z, zi) => Object.assign({}, z, zi === 0 ? {jn:true} : {}))); cuts.push(items.length); }
   return {kind:t.kind, name:'lp' + t.name, label:'도약 · ' + t.label + '  ↔  ' + u.label, items, cuts, ksig:0, leapMix:true};
 }
 /* 도약만: 손 자리를 옮겨 가며 1~2음씩. 자리마다 8반음 이상 떨어지게 */
@@ -1019,7 +1023,7 @@ function makeLeapTask(ff){
       const cc = mean(P.notes.map(x => x.m)), shift = prevC == null ? 0 : Math.round(Math.abs(cc - prevC)); prevC = cc;
       const n = Math.random() < 0.5 ? 1 : 2, d1 = wpick(g, g.map(d => ff[d] || 1)), pool = g.filter(d => d !== d1), d2 = pool.length ? pool[rnd(pool.length)] : d1;
       const fs = n === 1 ? [d1] : [d1, d2];
-      fs.forEach((d, k) => items.push(Object.assign({}, P.notes[d-1], {f:d}, k === 0 && items.length && shift ? {leap:shift} : {})));
+      fs.forEach(d => items.push(Object.assign({}, P.notes[d-1], {f:d})));
     }
     cuts.push(items.length);
   }
@@ -1184,7 +1188,7 @@ function newQueue(){ const ff = factorsOf('fingers'), tf = factorsOf('taps'), ag
 function freshS(){ return {t0:0, tEnd:0, ok:0, errs:0, ivs:[], fingers:{}, taps:{}, pats:{}, pairs:{}, sym:0, symAt:{}, miss:{}, fast:0, unsure:0, simSum:0, simN:0, calTime:0, vol:{}, volAll:{n:0, sum:0}, trill:{}, leaps:{n:0, sum:0, b:{}}, ev:[]}; }
 
 /* 판정 순서: ① 저장한 소리들과 비교 ② 방금 친 건반과 닮은 소리가 곧바로 또 잡히면 잔향 변화로 보고 버림 ③ 맞음·틀림·모르는 소리 */
-const ECHO_S = 0.2, IV_MAX = 8000;
+const ECHO_S = 0.2, IV_MAX = 8000, REP_DROP = 1.5, REP_FRESH = 0.08;
 let pendEv = null;
 const rawMark = (...a) => { if (S && S.ev) S.ev.push(a); };
 function trainEvent(ev){
@@ -1213,6 +1217,10 @@ function trainEvent(ev){
   if (ev.weak) act = (((best === ei && se >= 0.5) || (jn.kind === 'ok' && jn.se >= 0.6)) && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
   else if (kind !== 'unknown' && got === strikeM && (dt < ECHO_S || (ev.fresh < 0.10 && ev.drop < 1.0))) act = 'echo';
   else if (kind === 'wrong' && got === strikeM && !(sb - se >= 0.25 && ev.drop >= 3)) act = 'echo';
+  /* v0.13 연타: 같은 건반을 다시 칠 차례면 다시 친 흔적(음량이 뛰고 새 소리 몫이 있음)이 뚜렷해야 받는다. 잔향이 흔들리는 것을 새 타건으로 잡지 않게 */
+  else if (kind !== 'unknown' && kind !== 'wrong' && e.m === strikeM && !(ev.drop >= REP_DROP && ev.fresh >= REP_FRESH)) act = 'echo';
+  /* v0.13 잡음: 두 판정 다 '확실'하지 않은(애매) 소리는 타건다운 흔적이 있을 때만 받는다 */
+  else if (kind === 'unsure' && !(ev.fresh >= 0.12 && ev.drop >= 1.0 && (se >= 0.45 || (jn.se || 0) >= 0.35))) act = 'unknown';
   else act = kind;
   dbg.push([ev.t.toFixed(3), noteName(e.m), act, noteName(got), r0(se * 100), r0(sb * 100), ev.weak ? 'w' : '-', ev.fresh.toFixed(2), ev.drop.toFixed(1), r0(ev.db)].join(' '));
   if (dbg.length > 4000) dbg.shift();
@@ -1226,6 +1234,7 @@ function trainEvent(ev){
     // 배우기: 맞게 들렸지만 저장한 소리와 덜 닮았으면(연주 중의 세기·울림 차이) 그 소리를 이 건반의 소리로 하나 더 둔다. 다른 건반과 헷갈릴 여지가 없을 때만
     if (act === 'ok' && !ev.weak && se < 0.85 && se >= 0.45 && (second < 0 || se - sims[second] >= 0.12)) learn(e.m, ev.feat);
     heardText = noteKo(e.m) + ' 맞음 (닮음 ' + r0(se * 100) + '%)' + (act === 'unsure' ? ' · 애매' : '');
+    if (phase === 'running') undoSnap = snapState();
     onCorrect(e, ev.t, se, act === 'unsure', ev.db);
   } else {
     heardText = noteKo(e.m) + '를 쳐야 하는데 ' + noteKo(got) + '로 들렸어';
@@ -1233,6 +1242,16 @@ function trainEvent(ev){
   }
 }
 const SIM_LOW = 0.35, SIM_NEAR = 0.15;
+/* 방금 음 취소(v0.13부터): 잔향·잡음을 맞은 음으로 잘못 받았을 때 직전 상태로 되돌린다. 원자료에 'u'로 남겨 판정 고치는 데 쓴다 */
+let undoSnap = null;
+function snapState(){ const ev = S.ev; S.ev = null; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return {S:c, qi, pos, lastT, lastDigit, strikeT, strikeM, strikeM2, hadErr, tapRun:JSON.parse(JSON.stringify(tapRun)), tIvs:tIvs.slice(), tErr}; }
+function undoLast(){
+  if (phase !== 'running' || !undoSnap || fixOpen) return;
+  const u = undoSnap, ev = S.ev; undoSnap = null;
+  S = u.S; S.ev = ev; ({qi, pos, lastT, lastDigit, strikeT, strikeM, strikeM2, hadErr, tapRun, tIvs, tErr} = u); lastT = null;   // 되돌린 뒤 첫 간격은 재지 않는다
+  need = []; rawMark('u', nowT(), qi, pos); S.undone = (S.undone || 0) + 1;
+  heardText = '방금 음을 취소했어. ' + noteKo(queue[qi].items[pos].m) + '부터 다시.'; renderTrain();
+}
 let lastHeard = '', calDirty = false;
 function learn(m, feat){ const k = cal.keys[m]; if (!k) return; k.ex = k.ex || []; k.ex.push(featPack(feat)); if (k.ex.length > EX_MAX) k.ex.shift(); const set = tsets[m - cfg.lo]; if (set){ set.push(feat); if (set.length > EX_MAX + 1) set.splice(1, 1); tlfs[m - cfg.lo] = set.map(featLfs); } calDirty = true; if (S) S.learned = (S.learned || 0) + 1; }
 /* 연습 중 고치기(v0.07부터): 인식이 막혔을 때 세션을 멈추고 ① 지금 칠 건반의 소리를 다시 저장 ② 이 음을 넘어가기 ③ 감도 바꾸기. 멈춘 시간은 세션 시간·간격에서 뺀다 */
@@ -1268,7 +1287,7 @@ function onCorrect(e, t, sim, unsure, db){
   if (timed){
     if (cfg.cap > 0 && iv < cfg.cap){ fastNow = true; S.fast++; }
     if (!hadErr && e.leap){   // 도약(v0.11부터): 손을 옮기는 간격은 손가락 통계와 따로. 거리(반음)별로
-      const dist = +e.leap || 0, b = dist < 12 ? 's' : dist < 19 ? 'm' : 'l', L = S.leaps;   // 거리 = 손 자리가 옮겨 간 반음 수
+      const dist = +e.leap || 0, b = dist < 5 ? 'x' : dist < 12 ? 's' : dist < 19 ? 'm' : 'l', L = S.leaps;   // 거리 = 같은 손가락이 옮겨 간 반음 수
       L.n++; L.sum += iv; const x = L.b[b] || (L.b[b] = {n:0, sum:0}); x.n++; x.sum += iv;
     } else if (!hadErr){
       S.ivs.push(iv); tIvs.push(iv); lastIv = iv; const F = S.fingers[f] || (S.fingers[f] = {n:0, sum:0, hits:0, errN:0}); F.n++; F.sum += iv;
@@ -1336,14 +1355,14 @@ function finish(partial){
     cfg:{tasks:cfg.tasks, reps:cfg.reps, focus:cfg.focus, cap:cfg.cap, kinds:KINDS.filter(k => cfg.kinds[k]).join(','), ptypes:PTYPES.filter(t => cfg.ptypes[t]).join(','), posMode:cfg.posMode, grp:cfg.grp || undefined},
     tasksDone, npm:iki ? r0(60000 / iki) : null, iki:iki ? r0(iki) : null, acc:+(S.ok / (S.ok + S.errs)).toFixed(4),
     fingers, taps, pats, pairs, vol, trills:Object.keys(trills).length ? trills : undefined, leaps, sym:S.sym, symAt:S.symAt, miss:S.miss, fast:S.fast, unsure:S.unsure, sim:S.simN ? +(S.simSum / S.simN).toFixed(3) : null, dur:r0(S.tEnd - S.t0 - S.calTime)};
-  if (S.skipped) rec.skipped = S.skipped; if (S.learned) rec.learned = S.learned;
+  if (S.skipped) rec.skipped = S.skipped; if (S.undone) rec.undone = S.undone; if (S.learned) rec.learned = S.learned;
   // v0.09부터: 모드·묶음 연습도 기록한다(표시만 따로). 원자료는 브라우저 저장소(IndexedDB)에 세션 하나씩
   const t0 = S.t0, rel = v => Math.round((v - t0) * 10000) / 10;   // ms, 0.1ms 단위
   rawPut({app:'batr-piano-raw', id:rec.id, ts, v:APP_V, range:rec.range, cfg:rec.cfg,
     tasks:queue.slice(0, Math.max(qi, 1)).map(tk => ({kind:tk.kind, name:tk.name, label:tk.label, cuts:tk.cuts, items:tk.items.map(x => x.m + ':' + x.f).join(' ')})),
     ev:S.ev.map(a => { const b = a.slice(); b[1] = rel(b[1]); return b; }),
     lfsTpl:(() => { const o = {}; for (let i = 0; i < tlfs.length; i++) if (tlfs[i]) o[cfg.lo + i] = tlfs[i].map(vecPack); return o; })(), lfsGrid:{lo:LFS_LO, hi:LFS_HI, perSemitone:LFS_R},
-    fmt:'n=[n, ms, 과제, 자리, 최종 판정(ok/unsure/wrong/unknown/echo/skip), 판정 건반, 기대 건반 닮음%, 가장 닮음%, dB, 여림, 새소리몫, 음량변화, (v0.10) 이전 판정, 가장 닮은 건반, 새 판정, 새 판정 경쟁 건반, 칠 음 필요도‰, 칠 음 몫%, 경쟁 건반 필요도‰, 설명된 몫%, 반음 격자 소리(base64)] · y=[y, ms, 과제, 자리] 증상 · f=[f, ms, open/close/skip/recal, 과제, 자리] 고치기'});
+    fmt:'n=[n, ms, 과제, 자리, 최종 판정(ok/unsure/wrong/unknown/echo/skip), 판정 건반, 기대 건반 닮음%, 가장 닮음%, dB, 여림, 새소리몫, 음량변화, (v0.10) 이전 판정, 가장 닮은 건반, 새 판정, 새 판정 경쟁 건반, 칠 음 필요도‰, 칠 음 몫%, 경쟁 건반 필요도‰, 설명된 몫%, 반음 격자 소리(base64)] · y=[y, ms, 과제, 자리] 증상 · f=[f, ms, open/close/skip/recal, 과제, 자리] 고치기 · u=[u, ms, 되돌아간 과제, 자리] 방금 음 취소'});
   sessions.push(rec); lastRec = rec; calDirty = false; const okSave = save();
   S = null; lastT = null; hadErr = false;
   renderTrain(); setMsg(okSave ? '세션 끝. 기록했어.' : '세션 끝. 저장 공간이 막혀서 기록을 남기지 못했어.');
@@ -1354,7 +1373,7 @@ async function arm(){
   if (phase === 'ready'){ phase = 'idle'; need = []; renderTrain(); return; }
   if (!micOn && !(await startMic())){ setMsg('마이크를 켜지 못했어: ' + $('micStat').textContent.replace('마이크: ', '')); return; }
   if (phase === 'done' || qi > 0 || pos > 0) newQueue();
-  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; pendEv = null; heardText = ''; strikeT = -1e9; strikeM = -1; strikeM2 = -1; graceUntil = -1;
+  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; pendEv = null; undoSnap = null; heardText = ''; strikeT = -1e9; strikeM = -1; strikeM2 = -1; graceUntil = -1;
   checkNeed(null); renderTrain();
 }
 
@@ -1397,6 +1416,7 @@ function renderTrain(){
   $('btnStart').className = 'btn' + (active ? '' : ' primary');
   $('btnSym').disabled = phase !== 'running' || fixOpen;
   $('btnFix').disabled = !active || need.length > 0 || fixOpen;
+  $('btnUndo').disabled = phase !== 'running' || !undoSnap || fixOpen;
   $('navCal').disabled = $('navSet').disabled = $('navLog').disabled = phase === 'running';
   $('stage').setAttribute('data-view', cfg.view);
   $('stage').toggleAttribute('data-need', active && need.length > 0);
@@ -1550,7 +1570,7 @@ function renderHistory(){
     if (!ser.length) lg.append(el('span', null, '\u00a0'));
     lineChart($('chTrill'), ser, rt.map(r => fmtDate(r.ts)), '트릴이 든 세션을 마치면 쌓여.', {join:true}); }
   { // 도약(v0.11부터): 거리별 평균 간격
-    const rl = sessions.filter(r => r.leaps).slice(-30), BN = {s:'손 자리 8~11반음 이동', m:'12~18반음', l:'19반음 이상'}, BC = {s:'var(--f-index)', m:'var(--f-ring)', l:'var(--f-pinky)'}, lg = $('leapLegend'); lg.replaceChildren();
+    const rl = sessions.filter(r => r.leaps).slice(-30), BN = {x:'같은 손가락 4반음 이하 이동', s:'5~11반음', m:'12~18반음', l:'19반음 이상'}, BC = {x:'var(--f-thumb)', s:'var(--f-index)', m:'var(--f-ring)', l:'var(--f-pinky)'}, lg = $('leapLegend'); lg.replaceChildren();
     const ser = Object.keys(BN).map(k => ({name:BN[k], color:BC[k], values:rl.map(r => r.leaps.b && r.leaps.b[k] ? r.leaps.b[k].iki : null)})).filter(x => x.values.some(v => v != null));
     for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name)); } if (!ser.length) lg.append(el('span', null, '\u00a0'));
     lineChart($('chLeap'), ser, rl.map(r => fmtDate(r.ts)), '도약이 든 세션을 마치면 쌓여.', {join:true}); }
@@ -1583,6 +1603,7 @@ function syncSettings(){
   for (const t of PTYPES) $(PT_ID[t]).checked = cfg.ptypes[t];
   for (const x of document.querySelectorAll('[data-tp]')) x.checked = !!cfg.trillPairs[x.dataset.tp];
   $('trillHold').checked = cfg.trillHold;
+  $('leapMin').value = cfg.leapMin; $('leapMinOut').textContent = cfg.leapMin + '반음 이상';
   for (const r of document.querySelectorAll('input[name=view]')) r.checked = r.value === cfg.view;
   $('posSel').hidden = cfg.posMode !== 'fixed'; $('posSel').value = String(cfg.pos);
   $('loSel').value = String(cfg.lo); $('octSel').value = String(cfg.oct);
@@ -1600,6 +1621,7 @@ $('gate').addEventListener('input', () => { cfg.gate = +$('gate').value; setting
 for (const k of KINDS) $(KIND_ID[k]).addEventListener('change', () => { cfg.kinds[k] = $(KIND_ID[k]).checked; if (!KINDS.some(x => cfg.kinds[x])) cfg.kinds[k] = true; settingChanged(true); });
 for (const x of document.querySelectorAll('[data-tp]')) x.addEventListener('change', () => { cfg.trillPairs[x.dataset.tp] = x.checked; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[x.dataset.tp] = true; settingChanged(true); });
 $('trillHold').addEventListener('change', () => { cfg.trillHold = $('trillHold').checked; settingChanged(true); });
+$('leapMin').addEventListener('input', () => { cfg.leapMin = +$('leapMin').value; $('leapMinOut').textContent = cfg.leapMin + '반음 이상'; settingChanged(true); });
 for (const t of PTYPES) $(PT_ID[t]).addEventListener('change', () => { cfg.ptypes[t] = $(PT_ID[t]).checked; if (!PTYPES.some(x => cfg.ptypes[x])) cfg.ptypes[t] = true; settingChanged(true); });
 for (const r of document.querySelectorAll('input[name=view]')) r.addEventListener('change', () => { cfg.view = r.value; settingChanged(false); });
 function rangeChanged(){
@@ -1622,7 +1644,7 @@ $('btnCalStop').addEventListener('click', () => { calQ = []; calHits = []; calMs
 $('calKb').addEventListener('click', async ev => { const k = ev.target.closest('[data-m]'); if (!k) return; if (!micOn && !(await startMic())) return; calStart([+k.getAttribute('data-m')]); });
 $('btnStart').addEventListener('click', arm);
 $('btnSym').addEventListener('click', markSymptom);
-$('btnFix').addEventListener('click', openFix); $('fixClose').addEventListener('click', closeFix); $('fixRecal').addEventListener('click', fixRecal); $('fixSkip').addEventListener('click', fixSkip);
+$('btnUndo').addEventListener('click', undoLast); $('btnFix').addEventListener('click', openFix); $('fixClose').addEventListener('click', closeFix); $('fixRecal').addEventListener('click', fixRecal); $('fixSkip').addEventListener('click', fixSkip);
 $('fixSens').addEventListener('input', () => { cfg.sens = +$('fixSens').value; $('fixSensOut').textContent = String(cfg.sens); applyDet(); save(); syncSettings(); });
 $('fixGate').addEventListener('input', () => { cfg.gate = +$('fixGate').value; $('fixGateOut').textContent = cfg.gate + ' dB'; applyDet(); save(); syncSettings(); });
 $('btnDebug').addEventListener('click', async () => {
