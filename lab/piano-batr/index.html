@@ -220,6 +220,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .heard{min-height:17px;font-size:12px}
   .actions .btn{min-height:42px;font-size:15px}
 }
+.checks label.off{opacity:.4}
 </style>
 </head>
 <body>
@@ -336,26 +337,18 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
           <label><input type="checkbox" id="kLeap"> 도약 (다른 과제에 섞임 · 도약만 켜면 도약 과제)</label>
         </div></div>
       <div class="row"><label for="leapMin">도약 기준 (같은 손가락이 옮겨 가는 거리)</label><div class="ctl"><input type="range" id="leapMin" min="1" max="7" step="1"><output id="leapMinOut"></output></div></div>
-      <div class="row"><label>손가락 묶음</label>
-        <div class="seg" id="grpSeg" role="radiogroup" aria-label="손가락 묶음">
-          <label><input type="radio" name="grp" value=""><span>전체</span></label>
-          <label><input type="radio" name="grp" value="234"><span>234</span></label>
-          <label><input type="radio" name="grp" value="345"><span>345</span></label>
-          <label><input type="radio" name="grp" value="45"><span>45</span></label>
+      <p class="note" id="kindNote"></p>
+      <div class="row"><label>연습할 손가락</label>
+        <div class="checks">
+          <label><input type="checkbox" data-fg="1"> 1 엄지</label>
+          <label><input type="checkbox" data-fg="2"> 2 검지</label>
+          <label><input type="checkbox" data-fg="3"> 3 중지</label>
+          <label><input type="checkbox" data-fg="4"> 4 약지</label>
+          <label><input type="checkbox" data-fg="5"> 5 소지</label>
         </div></div>
-      <p class="note">손가락 묶음을 고르면 다섯 손가락 자리 과제(패턴·섞어치기·연타·낱음·트릴·도약)만, 고른 손가락으로 나와.</p>
-
-      <div class="row"><label>트릴 쌍</label>
-        <div class="checks" id="trillChecks">
-          <label><input type="checkbox" data-tp="12"> 1·2</label>
-          <label><input type="checkbox" data-tp="23"> 2·3</label>
-          <label><input type="checkbox" data-tp="34"> 3·4</label>
-          <label><input type="checkbox" data-tp="45"> 4·5</label>
-          <label><input type="checkbox" data-tp="13"> 1·3</label>
-          <label><input type="checkbox" data-tp="24"> 2·4</label>
-          <label><input type="checkbox" data-tp="35"> 3·5</label>
-          <label><input type="checkbox" id="trillHold"> 옆 손가락 누른 채 트릴도 섞기</label>
-        </div></div>
+      <p class="note">고른 손가락만 쓰는 과제가 나와. 트릴은 고른 손가락끼리의 쌍으로 나오고, 고른 손가락 수와 운지에 맞지 않는 과제 종류는 흐리게 꺼져.</p>
+      <div class="row"><label>트릴</label>
+        <div class="checks"><label><input type="checkbox" id="trillHold"> 옆 손가락 누른 채 트릴도 섞기 (누르는 손가락은 고르지 않은 손가락이어도 돼)</label></div></div>
       <div class="row"><label>다섯 손가락 자리</label>
         <div class="checks">
           <label><input type="checkbox" id="ptWhite"> 흰 건반 자리</label>
@@ -621,7 +614,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 13;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 14;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -647,7 +640,13 @@ const FDIG = {thumb:1, index:2, middle:3, ring:4, pinky:5};
    세팅은 건반 번호마다 따로 둔다(v0.02부터). 구간을 바꿔도 이미 저장한 건반은 그대로 쓴다 */
 const LS = 'batr-piano-v1';
 const PTYPES = ['white','major','minor','half'];
-const GRPS = ['', '234', '345', '45'];
+/* 연습할 손가락(v0.14부터): 손가락을 하나씩 고른다. cfg.grp = 고른 손가락 번호들(다섯 다 고르면 '') — 예전 손가락 묶음과 같은 자리라 과제·기록 코드가 그대로 쓴다 */
+const selF = () => cfg.grp ? digs(cfg.grp) : [1,2,3,4,5];
+/* 과제 종류마다 필요한 손가락: 표준 운지를 쓰는 과제는 그 운지의 손가락이 다 골라져 있어야 한다. 나머지는 고른 손가락 수만 본다 */
+const KIND_NEED = {scale:{all:[1,2,3,4,5]}, scalefrag:{all:[1,2,3]}, arp:{all:[1,2,3,5]}, broken:{all:[1,2,5], any:[3,4]}, chromrun:{all:[1,2,3]}, chromfrag:{all:[1,2,3]},
+  pat:{min:2}, mix:{min:2}, run:{min:2}, trill:{min:2}, same:{min:1}, tap:{min:1}, leap:{min:1}};
+function kindOk(k){ const f = selF(), n = KIND_NEED[k] || {}; if (n.min && f.length < n.min) return false; if (n.all && !n.all.every(d => f.includes(d))) return false; if (n.any && !n.any.some(d => f.includes(d))) return false; return true; }
+const KIND_WHY = k => { const n = KIND_NEED[k] || {}; return n.min ? '손가락 ' + n.min + '개 이상' : (n.all || []).join('·') + (n.any ? ' + ' + n.any.join(' 또는 ') : '') + '번 손가락이 필요'; };
 const MODES = ['normal', 'trill', 'tap'];   // 연습 모드(v0.09부터): 일반 / 트릴 / 연타
 const MODE_KO = {normal:'일반', trill:'트릴', tap:'연타'};
 /* 일반 세션: 일반 모드이고 손가락 묶음을 고르지 않은 세션. 손가락 추이·가중치는 이것만 쓴다(모드 연습은 간격 성격이 달라서) */
@@ -680,7 +679,7 @@ function adopt(d, merge){
     if ([36,48,60,72,84].includes(+c.lo)) cfg.lo = +c.lo;
     if ([1,2,3].includes(+c.oct)) cfg.oct = +c.oct;
     while (hi() > 108) cfg.oct--;
-    cfg.grp = GRPS.includes(c.grp) ? c.grp : '';
+    cfg.grp = typeof c.grp === 'string' && /^[1-5]{1,4}$/.test(c.grp) ? [...new Set(c.grp.split(''))].sort().join('') : '';
     cfg.mode = 'normal';   // v0.11부터 모드 없음: 트릴·연타는 과제 종류로
     if (c.trillPairs && typeof c.trillPairs === 'object'){ for (const k of Object.keys(cfg.trillPairs)) cfg.trillPairs[k] = c.trillPairs[k] !== false; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[23] = true; }
     cfg.trillHold = c.trillHold !== false;
@@ -921,10 +920,10 @@ function chromF(m, low){ const pc = ((m % 12) + 12) % 12; return !isWhite(m) ? 3
 function makeGroupTask(ff, tf, agg, want){
   const g = digs(cfg.grp), reps = cfg.reps, half = Math.max(1, Math.round(reps / 2)), fOf = d => ff[d] || 1;
   const types = PTYPES.filter(t => cfg.ptypes[t]), type = types[rnd(types.length)], P = pickPos(type), pre = type === 'half' ? 'h' : '';
-  const it = d => Object.assign({}, P.notes[d-1], {f:d}), where = ' · ' + P.where + ' · ' + cfg.grp + ' 묶음';
+  const it = d => Object.assign({}, P.notes[d-1], {f:d}), where = ' · ' + P.where + ' · ' + cfg.grp + '번 손가락';
   const T = (kind, name, label, items, cuts) => ({kind, name, label, items, cuts, ksig:P.ksig, grp:cfg.grp});
   const pairs = []; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) pairs.push('' + g[i] + g[j]);
-  const k = want ? ({pat:'order', mix:'mix', same:'same', run:'run'}[want]) : wpick(['order','mix','same','run'], g.length === 2 ? [0.2, 0.35, 0.25, 0.2] : [0.35, 0.25, 0.2, 0.2]);
+  const k = g.length < 2 ? 'same' : want ? ({pat:'order', mix:'mix', same:'same', run:'run'}[want]) : wpick(['order','mix','same','run'], g.length === 2 ? [0.2, 0.35, 0.25, 0.2] : [0.35, 0.25, 0.2, 0.2]);
   if (k === 'mix'){
     const pr = wpick(pairs, pairs.map(p => (1 + patWeak(pre + 'mix' + p, agg)) * mean(digs(p).map(fOf))));
     const ab = Math.random() < 0.5 ? digs(pr) : digs(pr).reverse(), u = genShape().split('').map(x => x === 'a' ? ab[0] : ab[1]).map(it);
@@ -932,12 +931,12 @@ function makeGroupTask(ff, tf, agg, want){
   }
   if (k === 'same'){
     const items = [], cuts = [0]; let prev = 0;
-    for (let r = 0; r < reps; r++){ const pool = g.filter(d => d !== prev), d = wpick(pool, pool.map(x => tf[x] || fOf(x))), n = 3 + rnd(4); for (let j = 0; j < n; j++) items.push(it(d)); cuts.push(items.length); prev = d; }
+    for (let r = 0; r < reps; r++){ const pool = g.length > 1 ? g.filter(d => d !== prev) : g, d = wpick(pool, pool.map(x => tf[x] || fOf(x))), n = 3 + rnd(4); for (let j = 0; j < n; j++) items.push(it(d)); cuts.push(items.length); prev = d; }
     return T('same', pre + 'same', '같은 건반 연타' + where, items, cuts);
   }
   if (k === 'run'){
     const items = [], cuts = [0]; let prev = 0;
-    for (let b = 0; b < half; b++){ const L = 5 + rnd(4); for (let i = 0; i < L; i++){ const pool = g.filter(d => d !== prev), d = wpick(pool, pool.map(fOf)); items.push(it(d)); prev = d; } cuts.push(items.length); }
+    for (let b = 0; b < half; b++){ const L = 5 + rnd(4); for (let i = 0; i < L; i++){ const pool = g.length > 1 ? g.filter(d => d !== prev) : g, d = wpick(pool, pool.map(fOf)); items.push(it(d)); prev = d; } cuts.push(items.length); }
     return T('run', pre + 'run', '낱음' + where, items, cuts);
   }
   // 묶음 순서: 30%는 오르거나 내리고, 나머지는 뒤섞는다. 두 손가락 묶음이면 둘을 두세 번 오가는 모양
@@ -954,25 +953,27 @@ const TRILL_W = {12:1, 23:1, 34:1, 45:1, 13:0.5, 24:0.5, 35:0.5};
 const trillName = k => k[0] + '·' + k[1] + (k[2] === 'h' ? ' (' + k[3] + '번 누른 채)' : '');
 function makeTrillTask(ff, tf, agg){
   // 설정에서 고른 쌍만(v0.10부터). 손가락 묶음을 골랐으면 그 안의 쌍만. 가중: 트릴 기록이 느린 쌍일수록 자주(트릴 기록만 본다)
-  let pairs = Object.keys(TRILL_W).filter(p => cfg.trillPairs[p]); if (cfg.grp){ const g = cfg.grp, inG = pairs.filter(p => g.includes(p[0]) && g.includes(p[1])); if (inG.length) pairs = inG; }
+  // 고른 손가락으로 만들 수 있는 쌍(v0.14부터): 붙은 쌍·한 칸 건너 쌍이 있으면 그것만, 없으면(예: 1과 5만) 고른 손가락 아무 쌍
+  const sf = selF(); let pairs = Object.keys(TRILL_W).filter(p => sf.includes(+p[0]) && sf.includes(+p[1]));
+  if (!pairs.length){ for (let i = 0; i < sf.length; i++) for (let j = i + 1; j < sf.length; j++) pairs.push('' + sf[i] + sf[j]); }
   if (!pairs.length) pairs = ['23'];
-  const pr = wpick(pairs, pairs.map(p => TRILL_W[p] * (1 + patWeak('tr' + p, agg)))), [a, b] = digs(pr);
+  const pr = wpick(pairs, pairs.map(p => (TRILL_W[p] || 0.5) * (1 + patWeak('tr' + p, agg)))), [a, b] = digs(pr);
   const types = PTYPES.filter(t => cfg.ptypes[t]), P = pickPos(types[rnd(types.length)]), it = d => Object.assign({}, P.notes[d-1], {f:d});
   /* 옆 손가락 누른 채(v0.10부터): 쌍 바로 위 손가락(없으면 아래)을 먼저 눌러 둔 채 트릴. 예: 4를 누른 채 2·3 트릴. 약지·중지가 같이 끌려가는 것을 막아 준다 */
-  const okH = d => d >= 1 && d <= 5 && (!cfg.grp || cfg.grp.includes(String(d)));
+  const okH = d => d >= 1 && d <= 5;   // 누른 채 둘 손가락은 고르지 않은 손가락이어도 된다(받쳐 주는 역할)
   const hold = cfg.trillHold && b - a === 1 && Math.random() < 0.35 ? (okH(b + 1) ? b + 1 : okH(a - 1) ? a - 1 : 0) : 0;
   const items = [], cuts = [0];
   for (let r = 0; r < cfg.reps; r++){ const L = Math.random() < 0.5 ? 8 : 12, up = r % 2 === 1; if (hold) items.push(Object.assign(it(hold), {hold:true})); for (let i = 0; i < L; i++) items.push(it((i % 2 === 0) !== up ? a : b)); cuts.push(items.length); }
   const key = pr + (hold ? 'h' + hold : '');
-  return {kind:'trill', name:'tr' + key, label:a + '·' + b + ' 트릴' + (hold ? ' (' + hold + '번 누른 채, 첫 음을 누르고 떼지 마)' : '') + ' · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + ' 묶음' : ''), items, cuts, ksig:P.ksig};
+  return {kind:'trill', name:'tr' + key, label:a + '·' + b + ' 트릴' + (hold ? ' (' + hold + '번 누른 채, 첫 음을 누르고 떼지 마)' : '') + ' · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + '번 손가락' : ''), items, cuts, ksig:P.ksig};
 }
 /* 연타 모드(v0.09부터): 같은 건반을 거듭 친다. ① 한 손가락으로 4~8번 ② 손가락 바꿔 치기(4321처럼 같은 건반을 손가락을 바꿔 가며, 피아노 같은음 반복의 표준 운지) */
 function makeTapTask(ff, tf, agg){
   const g = cfg.grp ? digs(cfg.grp) : [1,2,3,4,5], types = PTYPES.filter(t => cfg.ptypes[t]), P = pickPos(types[rnd(types.length)]);
-  const it = (d, slot) => Object.assign({}, P.notes[slot-1], {f:d}), items = [], cuts = [0], where = ' · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + ' 묶음' : '');
-  if (Math.random() < 0.5){   // 한 손가락 연타
+  const it = (d, slot) => Object.assign({}, P.notes[slot-1], {f:d}), items = [], cuts = [0], where = ' · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + '번 손가락' : '');
+  if (g.length < 2 || Math.random() < 0.5){   // 한 손가락 연타 (고른 손가락이 하나면 이것만)
     let prev = 0;
-    for (let r = 0; r < cfg.reps; r++){ const pool = g.filter(d => d !== prev), d = wpick(pool, pool.map(x => (tf[x] || ff[x] || 1) * (x >= 4 ? cfg.focus / 50 : 1))), n = 4 + rnd(5); for (let j = 0; j < n; j++) items.push(it(d, d)); cuts.push(items.length); prev = d; }
+    for (let r = 0; r < cfg.reps; r++){ const pool = g.length > 1 ? g.filter(d => d !== prev) : g, d = wpick(pool, pool.map(x => (tf[x] || ff[x] || 1) * (x >= 4 ? cfg.focus / 50 : 1))), n = 4 + rnd(5); for (let j = 0; j < n; j++) items.push(it(d, d)); cuts.push(items.length); prev = d; }
     return {kind:'tapsame', name:'tapsame', label:'한 손가락 연타' + where, items, cuts, ksig:P.ksig};
   }
   // 손가락 바꿔 치기: 묶음 안에서 3~4개 손가락을 내려가며(가끔 올라가며). 건반은 그 순서의 가운데 손가락 자리
@@ -993,9 +994,12 @@ function markLeaps(t){
 }
 function makeTask(ff, tf, agg){ return markLeaps(pickTask(ff, tf, agg)); }
 function pickTask(ff, tf, agg){
-  let base = KINDS.filter(k => cfg.kinds[k] && k !== 'leap'); if (cfg.grp) base = base.filter(k => POS_KINDS.includes(k));
-  if (!base.length){ if (cfg.kinds.leap) return makeLeapTask(ff); return makeGroupTask(ff, tf, agg); }   // 묶음에 맞는 종류가 하나도 안 켜져 있으면 묶음 과제로
-  const kind = wpick(base, base.map(k => KIND_W[k])), gen = () => makeKindTask(kind, ff, tf, agg);
+  const base = KINDS.filter(k => cfg.kinds[k] && k !== 'leap' && kindOk(k));
+  if (!base.length){ if (cfg.kinds.leap) return makeLeapTask(ff); return makeGroupTask(ff, tf, agg); }   // 고른 손가락으로 할 수 있는 종류가 하나도 안 켜져 있으면 고른 손가락 과제로
+  const kind = wpick(base, base.map(k => KIND_W[k])), sf = selF();
+  // 표준 운지 과제는 고른 손가락만 쓰는 것이 나올 때까지 다시 만든다(예: 1·2·3만 고르면 1-2-3 운지 반음계 조각만)
+  const fits = t => t.items.every(x => x.hold || sf.includes(x.f));
+  const gen = () => { let t = null; for (let i = 0; i < 40; i++){ t = makeKindTask(kind, ff, tf, agg); if (!cfg.grp || fits(t)) return t; } return makeGroupTask(ff, tf, agg); };
   const t = gen();
   return cfg.kinds.leap && Math.random() < 0.6 ? leapify(t, gen) : t;
 }
@@ -1027,12 +1031,12 @@ function makeLeapTask(ff){
     }
     cuts.push(items.length);
   }
-  return {kind:'leap', name:'leap', label:'도약 · 자리를 옮겨 가며 1~2음씩' + (cfg.grp ? ' · ' + cfg.grp + ' 묶음' : ''), items, cuts, ksig:0};
+  return {kind:'leap', name:'leap', label:'도약 · 자리를 옮겨 가며 1~2음씩' + (cfg.grp ? ' · ' + cfg.grp + '번 손가락' : ''), items, cuts, ksig:0};
 }
 function makeKindTask(kind, ff, tf, agg){
   if (kind === 'trill') return makeTrillTask(ff, tf, agg);
   if (kind === 'tap') return makeTapTask(ff, tf, agg);
-  if (cfg.grp && POS_KINDS.includes(kind)) return makeGroupTask(ff, tf, agg, kind);
+  if (cfg.grp && ['pat','mix','same','run'].includes(kind)) return makeGroupTask(ff, tf, agg, kind);
   const reps = cfg.reps;
   const fOf = d => ff[d] || 1, T = (name, label, items, cuts, ksig) => ({kind, name, label, items, cuts, ksig:ksig || 0});
   const half = Math.max(1, Math.round(reps / 2));
@@ -1378,7 +1382,7 @@ async function arm(){
 }
 
 /* 원자료 저장소(v0.09부터): IndexedDB 'batr-piano-raw'. 기록 파일(내려받기·보내기)에도 함께 들어간다 */
-const modeLabel = r => { const m = modeOf(r), g = r.cfg && r.cfg.grp; return (m !== 'normal' ? MODE_KO[m] : '') + (g ? (m !== 'normal' ? ' · ' : '') + g + ' 묶음' : '') || '일반'; };
+const modeLabel = r => { const m = modeOf(r), g = r.cfg && r.cfg.grp; return (m !== 'normal' ? MODE_KO[m] : '') + (g ? (m !== 'normal' ? ' · ' : '') + g + '번 손가락' : '') || '일반'; };
 let rawDbP = null, rawN = null;
 function rawDb(){ if (!rawDbP) rawDbP = new Promise((ok, no) => { try{ const q = indexedDB.open('batr-piano-raw', 1); q.onupgradeneeded = () => q.result.createObjectStore('raw', {keyPath:'id'}); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }catch(e){ no(e); } }); return rawDbP; }
 async function rawPut(o){ try{ const db = await rawDb(); await new Promise((ok, no) => { const tx = db.transaction('raw', 'readwrite'); tx.objectStore('raw').put(o); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); rawN = null; rawCount(); return true; }catch(e){ return false; } }
@@ -1593,15 +1597,15 @@ function fillPosSel(){ const sel = $('posSel'); sel.replaceChildren(); for (let 
 function syncSettings(){
   for (const r of document.querySelectorAll('input[name=tasks]')) r.checked = +r.value === cfg.tasks;
   for (const r of document.querySelectorAll('input[name=posMode]')) r.checked = r.value === cfg.posMode;
-  for (const r of document.querySelectorAll('input[name=grp]')) r.checked = r.value === cfg.grp;
+  { const sf = selF(); for (const x of document.querySelectorAll('[data-fg]')) x.checked = sf.includes(+x.dataset.fg); }
   $('reps').value = cfg.reps; $('repsOut').textContent = cfg.reps + '번';
   $('focus').value = cfg.focus; $('focusOut').textContent = cfg.focus + '%';
   $('cap').value = cfg.cap; $('capOut').textContent = cfg.cap ? cfg.cap + ' ms' : '끔';
   $('sens').value = cfg.sens; $('sensOut').textContent = String(cfg.sens);
   $('gate').value = cfg.gate; $('gateOut').textContent = cfg.gate + ' dB';
-  for (const k of KINDS) $(KIND_ID[k]).checked = cfg.kinds[k];
+  for (const k of KINDS){ const ok = kindOk(k), c = $(KIND_ID[k]); c.checked = cfg.kinds[k]; c.disabled = !ok; c.parentElement.classList.toggle('off', !ok); c.parentElement.title = ok ? '' : KIND_WHY(k); }
+  { const off = KINDS.filter(k => !kindOk(k)); $('kindNote').textContent = off.length ? '흐리게 된 종류는 지금 고른 손가락으로 할 수 없어: ' + off.map(k => $(KIND_ID[k]).parentElement.textContent.trim().replace(/ \(.*$/, '') + '(' + KIND_WHY(k) + ')').join(', ') : ''; }
   for (const t of PTYPES) $(PT_ID[t]).checked = cfg.ptypes[t];
-  for (const x of document.querySelectorAll('[data-tp]')) x.checked = !!cfg.trillPairs[x.dataset.tp];
   $('trillHold').checked = cfg.trillHold;
   $('leapMin').value = cfg.leapMin; $('leapMinOut').textContent = cfg.leapMin + '반음 이상';
   for (const r of document.querySelectorAll('input[name=view]')) r.checked = r.value === cfg.view;
@@ -1609,7 +1613,7 @@ function syncSettings(){
   $('loSel').value = String(cfg.lo); $('octSel').value = String(cfg.oct);
 }
 function settingChanged(requeue){ applyDet(); save(); syncSettings(); if (requeue && (phase === 'idle' || phase === 'done')){ if (phase === 'done') phase = 'idle'; newQueue(); } }
-for (const r of document.querySelectorAll('input[name=grp]')) r.addEventListener('change', () => { if (phase === 'running' || phase === 'ready') return; cfg.grp = r.value; settingChanged(true); renderTrain(); });
+for (const x of document.querySelectorAll('[data-fg]')) x.addEventListener('change', () => { if (phase === 'running' || phase === 'ready'){ x.checked = !x.checked; return; } const on = [...document.querySelectorAll('[data-fg]')].filter(y => y.checked).map(y => y.dataset.fg); if (!on.length){ x.checked = true; return; } cfg.grp = on.length === 5 ? '' : on.join(''); settingChanged(true); renderTrain(); });
 for (const r of document.querySelectorAll('input[name=tasks]')) r.addEventListener('change', () => { cfg.tasks = +r.value; settingChanged(true); });
 for (const r of document.querySelectorAll('input[name=posMode]')) r.addEventListener('change', () => { cfg.posMode = r.value; settingChanged(true); });
 $('posSel').addEventListener('change', () => { cfg.pos = +$('posSel').value; settingChanged(true); });
@@ -1619,7 +1623,6 @@ $('cap').addEventListener('input', () => { cfg.cap = +$('cap').value; settingCha
 $('sens').addEventListener('input', () => { cfg.sens = +$('sens').value; settingChanged(false); });
 $('gate').addEventListener('input', () => { cfg.gate = +$('gate').value; settingChanged(false); });
 for (const k of KINDS) $(KIND_ID[k]).addEventListener('change', () => { cfg.kinds[k] = $(KIND_ID[k]).checked; if (!KINDS.some(x => cfg.kinds[x])) cfg.kinds[k] = true; settingChanged(true); });
-for (const x of document.querySelectorAll('[data-tp]')) x.addEventListener('change', () => { cfg.trillPairs[x.dataset.tp] = x.checked; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[x.dataset.tp] = true; settingChanged(true); });
 $('trillHold').addEventListener('change', () => { cfg.trillHold = $('trillHold').checked; settingChanged(true); });
 $('leapMin').addEventListener('input', () => { cfg.leapMin = +$('leapMin').value; $('leapMinOut').textContent = cfg.leapMin + '반음 이상'; settingChanged(true); });
 for (const t of PTYPES) $(PT_ID[t]).addEventListener('change', () => { cfg.ptypes[t] = $(PT_ID[t]).checked; if (!PTYPES.some(x => cfg.ptypes[x])) cfg.ptypes[t] = true; settingChanged(true); });
