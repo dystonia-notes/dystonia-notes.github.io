@@ -340,6 +340,17 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
           <label><input type="checkbox" id="kChromrun"> 반음계 오르내리기</label>
           <label><input type="checkbox" id="kChromfrag"> 반음계 조각</label>
         </div></div>
+      <div class="row"><label>트릴 쌍 (트릴 모드)</label>
+        <div class="checks" id="trillChecks">
+          <label><input type="checkbox" data-tp="12"> 1·2</label>
+          <label><input type="checkbox" data-tp="23"> 2·3</label>
+          <label><input type="checkbox" data-tp="34"> 3·4</label>
+          <label><input type="checkbox" data-tp="45"> 4·5</label>
+          <label><input type="checkbox" data-tp="13"> 1·3</label>
+          <label><input type="checkbox" data-tp="24"> 2·4</label>
+          <label><input type="checkbox" data-tp="35"> 3·5</label>
+          <label><input type="checkbox" id="trillHold"> 옆 손가락 누른 채 트릴도 섞기</label>
+        </div></div>
       <div class="row"><label>다섯 손가락 자리</label>
         <div class="checks">
           <label><input type="checkbox" id="ptWhite"> 흰 건반 자리</label>
@@ -555,12 +566,59 @@ function judge(feat, tpls, expect){
   else kind = 'wrong';
   return {kind, best, sims};
 }
+/* ── 악보 정보 판정(v0.10부터) ──
+   ① 특징을 반음 단위 격자(반음당 4칸, MIDI 35~120)로 옮긴다: 칸마다 그 칸 주파수 폭 안의 최댓값. 조율이 몇 센트 달라져도 같은 칸에 들어온다
+   ② 들린 소리를 '칠 음 + 방금 친 음들(잔향) + 닮은 후보 몇 개'의 저장 소리 합(음수 없는 최소제곱)으로 풀고,
+      각 건반을 빼고 다시 풀었을 때 설명 못 하게 되는 몫(필요도)을 잰다. 다른 건반이 꼭 있어야 설명될 때만 틀림 */
+const LFS_LO = 35, LFS_HI = 120, LFS_R = 4, LFS_N = (LFS_HI - LFS_LO) * LFS_R + 1;
+const LFS_IDX = (() => { const out = []; for (let b = 0; b < LFS_N; b++){ const m = LFS_LO + b / LFS_R, f1 = 440 * Math.pow(2, (m - 0.5 / LFS_R - 69) / 12), f2 = 440 * Math.pow(2, (m + 0.5 / LFS_R - 69) / 12);
+  let j1 = Math.ceil((f1 - FEAT_LO) / FEAT_STEP), j2 = Math.floor((f2 - FEAT_LO) / FEAT_STEP); if (j2 < j1){ j1 = j2 = Math.round(((f1 + f2) / 2 - FEAT_LO) / FEAT_STEP); }
+  out.push([Math.max(0, j1), Math.min(FEAT_N - 1, j2)]); } return out; })();
+function featLfs(feat){
+  const out = new Float32Array(LFS_N); let ss = 0;
+  for (let b = 0; b < LFS_N; b++){ const [j1, j2] = LFS_IDX[b]; let mx = 0; if (j1 <= j2) for (let j = j1; j <= j2; j++) if (feat[j] > mx) mx = feat[j]; out[b] = mx; ss += mx * mx; }
+  if (ss > 0){ const q = 1 / Math.sqrt(ss); for (let b = 0; b < LFS_N; b++) out[b] *= q; }
+  return out;
+}
+function vecPack(f){ let mx = 0; for (const v of f) if (v > mx) mx = v; let s = ''; for (let i = 0; i < f.length; i++) s += String.fromCharCode(mx > 0 ? Math.round(255 * f[i] / mx) : 0); return btoa(s); }
+function dot(a, b){ let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+// 음수 없는 최소제곱(좌표 하강). x, T[i]는 길이 1로 맞춘 벡터. 돌려줌: 계수 a와 남은 오차(0~1)
+function nnls(G, h, use){
+  const k = h.length, a = new Float64Array(k);
+  for (let it = 0; it < 60; it++){ let ch = 0; for (let i = 0; i < k; i++){ if (!use[i]) continue; let g = h[i]; for (let j = 0; j < k; j++) if (j !== i && use[j]) g -= G[i][j] * a[j]; const v = Math.max(0, g / G[i][i]); ch = Math.max(ch, Math.abs(v - a[i])); a[i] = v; } if (ch < 1e-5) break; }
+  let r = 1; for (let i = 0; i < k; i++) if (use[i]){ r -= 2 * a[i] * h[i]; for (let j = 0; j < k; j++) if (use[j]) r += a[i] * a[j] * G[i][j]; }
+  return {a, r:Math.max(0, r)};
+}
+/* lfs: 들린 소리(반음 격자), sets: 건반 순서대로 [반음 격자 저장 소리들] 또는 null, ei: 칠 건반 자리, prevs: 방금 친 건반 자리들
+   돌려줌: {kind:'ok'|'unsure'|'wrong'|'unknown', got, ne(칠 음 필요도), nw(다른 건반 필요도), fit(설명된 몫), cand} */
+const NJ = {K:4, FIT_MIN:0.25, NEED_OK:0.12, NEED_W:0.12, NEED_E_LOW:0.04};
+function judgeNew(lfs, sets, ei, prevs){
+  const cos = sets.map(set => { if (!set) return {s:-1, t:null}; let b = -1, bt = null; for (const t of set){ const v = dot(lfs, t); if (v > b){ b = v; bt = t; } } return {s:b, t:bt}; });
+  const cand = [ei]; for (const p of prevs) if (p >= 0 && p < sets.length && sets[p] && !cand.includes(p)) cand.push(p);
+  const order = cos.map((c, i) => [c.s, i]).filter(x => x[1] !== ei && sets[x[1]]).sort((x, y) => y[0] - x[0]);
+  for (const [, i] of order){ if (cand.length >= 2 + NJ.K + prevs.length) break; if (!cand.includes(i)) cand.push(i); }
+  if (!cos[ei] || !cos[ei].t) return {kind:'unknown', got:-1, ne:0, nw:0, fit:0, cand};
+  const T = cand.map(i => cos[i].t), k = T.length, G = T.map(x => T.map(y => dot(x, y))), h = T.map(t => dot(lfs, t));
+  const all = nnls(G, h, cand.map(() => true)), fit = 1 - all.r;
+  const need = cand.map((_, i) => { const use = cand.map((__, j) => j !== i); return all.a[i] > 0 ? nnls(G, h, use).r - all.r : 0; });
+  // 몫: 전체 풀이에서 각 건반이 설명한 몫. 옥타브·5도 위 건반처럼 저장 소리가 서로 겹치면 '빼고 다시 풀기'만으로는 필요도가 작게 나와서 같이 본다
+  const ex = all.a.map((v, i) => v * h[i]), exS = ex.reduce((p, q) => p + q, 0) || 1, share = ex.map(v => v / exS);
+  const ne = need[0], se = share[0]; let wi = -1, nw = 0, sw = 0; for (let i = 1; i < k; i++) if (need[i] > nw || (need[i] === nw && share[i] > sw)){ nw = need[i]; sw = share[i]; wi = i; }
+  const rel = wi >= 0 ? cand[wi] - ei : 0, harm = [12, 19, 24, -12].includes(rel);   // 배음 관계 건반은 소리가 겹쳐서 헷갈리기 쉽다
+  let kind;
+  if (fit < NJ.FIT_MIN) kind = 'unknown';
+  else if (ne >= NJ.NEED_OK || se >= 0.45) kind = 'ok';
+  else if (nw >= NJ.NEED_W && ne < NJ.NEED_E_LOW && se < 0.15 && !(harm && (nw < 0.25 || se > 0.05))) kind = 'wrong';
+  else if (ne >= NJ.NEED_E_LOW || se >= 0.2 || harm) kind = 'unsure';
+  else kind = 'unknown';
+  return {kind, got:kind === 'wrong' ? cand[wi] : (kind === 'unknown' ? (wi >= 0 ? cand[wi] : -1) : ei), ne, nw, se, sw, fit, cand, wcand:wi >= 0 ? cand[wi] : -1};
+}
 /* ===== DSP END ===== */
 </script>
 <script>
 (function(){
 "use strict";
-const APP_V = 9;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 10;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -593,7 +651,7 @@ const MODE_KO = {normal:'일반', trill:'트릴', tap:'연타'};
 const isNormal = r => !(r.cfg && (r.cfg.grp || (r.cfg.mode && r.cfg.mode !== 'normal')));
 const modeOf = r => (r.cfg && r.cfg.mode) || 'normal';   // 손가락 묶음 집중(v0.08부터): 끔 / 234 / 345 / 45
 const KINDS = ['pat','mix','same','run','scale','scalefrag','arp','broken','chromrun','chromfrag'];
-let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, posMode:'roam', pos:60, grp:'', mode:'normal',
+let cfg = {tasks:12, reps:4, focus:60, cap:0, sens:5, gate:-50, lo:60, oct:2, posMode:'roam', pos:60, grp:'', mode:'normal', trillPairs:{12:true, 23:true, 34:true, 45:true, 13:true, 24:true, 35:true}, trillHold:true,
   kinds:{pat:true, mix:true, same:true, run:true, scale:true, scalefrag:true, arp:true, broken:true, chromrun:true, chromfrag:true}, ptypes:{white:true, major:true, minor:true, half:false}, view:'score'};
 let cal = {keys:{}};   // keys[건반 번호] = {tpl:저장 소리, ts, heard:세팅 때 들린 음}
 let sessions = [];
@@ -620,6 +678,8 @@ function adopt(d, merge){
     while (hi() > 108) cfg.oct--;
     cfg.grp = GRPS.includes(c.grp) ? c.grp : '';
     cfg.mode = MODES.includes(c.mode) ? c.mode : 'normal';
+    if (c.trillPairs && typeof c.trillPairs === 'object'){ for (const k of Object.keys(cfg.trillPairs)) cfg.trillPairs[k] = c.trillPairs[k] !== false; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[23] = true; }
+    cfg.trillHold = c.trillHold !== false;
     cfg.posMode = c.posMode === 'fixed' ? 'fixed' : 'roam'; cfg.pos = Math.min(hi() - 4, Math.max(cfg.lo, num(c.pos, cfg.lo)));
   }
   const dc = d.cal;
@@ -635,7 +695,8 @@ function adopt(d, merge){
 const WHITE = [0,2,4,5,7,9,11];
 function isWhite(m){ return WHITE.includes(((m % 12) + 12) % 12); }
 function posNotes(thumb){ const out = [thumb]; let m = thumb; while (out.length < 5){ m++; if (isWhite(m)) out.push(m); } return out; }
-function loadTpls(){ tpls = []; tsets = []; for (let m = cfg.lo; m <= hi(); m++){ const k = cal.keys[m]; let t = null, set = null; try{ if (k && k.tpl){ t = featUnpack(k.tpl); set = [t].concat((k.ex || []).map(featUnpack)); } }catch(e){ t = null; set = null; } tpls.push(t); tsets.push(set); } }
+let tlfs = [];   // 판정용 반음 격자 저장 소리(v0.10부터): tsets와 같은 순서
+function loadTpls(){ tpls = []; tsets = []; for (let m = cfg.lo; m <= hi(); m++){ const k = cal.keys[m]; let t = null, set = null; try{ if (k && k.tpl){ t = featUnpack(k.tpl); set = [t].concat((k.ex || []).map(featUnpack)); } }catch(e){ t = null; set = null; } tpls.push(t); tsets.push(set); } tlfs = tsets.map(set => set ? set.map(featLfs) : null); }
 const simsOf = feat => tsets.map(set => { if (!set) return 0; let b = 0; for (const t of set){ const v = featSim(feat, t); if (v > b) b = v; } return b; });
 const calReady = () => tpls.length > 0 && tpls.every(Boolean);
 const missing = () => { const out = []; for (let m = cfg.lo; m <= hi(); m++) if (!tpls[m - cfg.lo]) out.push(m); return out; };
@@ -885,13 +946,19 @@ function makeGroupTask(ff, tf, agg){
 /* 트릴 모드(v0.09부터): 다섯 손가락 자리에서 두 손가락을 빠르게 번갈아 친다. 붙은 손가락(12 23 34 45)이 주로, 한 칸 건너(13 24 35)가 가끔.
    손가락 묶음을 골랐으면 그 안의 쌍만. 묶음마다 8음 또는 12음, 아래 손가락이나 위 손가락에서 번갈아 시작 */
 const TRILL_W = {12:1, 23:1, 34:1, 45:1, 13:0.5, 24:0.5, 35:0.5};
+const trillName = k => k[0] + '·' + k[1] + (k[2] === 'h' ? ' (' + k[3] + '번 누른 채)' : '');
 function makeTrillTask(ff, tf, agg){
-  let pairs = Object.keys(TRILL_W); if (cfg.grp){ const g = cfg.grp; pairs = pairs.filter(p => g.includes(p[0]) && g.includes(p[1])); }
-  const pr = wpick(pairs, pairs.map(p => TRILL_W[p] * (1 + patWeak('tr' + p, agg)) * mean(digs(p).map(d => ff[d] || 1)))), [a, b] = digs(pr);
+  // 설정에서 고른 쌍만(v0.10부터). 손가락 묶음을 골랐으면 그 안의 쌍만. 가중: 트릴 기록이 느린 쌍일수록 자주(트릴 기록만 본다)
+  let pairs = Object.keys(TRILL_W).filter(p => cfg.trillPairs[p]); if (cfg.grp){ const g = cfg.grp, inG = pairs.filter(p => g.includes(p[0]) && g.includes(p[1])); if (inG.length) pairs = inG; }
+  if (!pairs.length) pairs = ['23'];
+  const pr = wpick(pairs, pairs.map(p => TRILL_W[p] * (1 + patWeak('tr' + p, agg)))), [a, b] = digs(pr);
   const types = PTYPES.filter(t => cfg.ptypes[t]), P = pickPos(types[rnd(types.length)]), it = d => Object.assign({}, P.notes[d-1], {f:d});
+  /* 옆 손가락 누른 채(v0.10부터): 쌍 바로 위 손가락(없으면 아래)을 먼저 눌러 둔 채 트릴. 예: 4를 누른 채 2·3 트릴. 약지·중지가 같이 끌려가는 것을 막아 준다 */
+  const hold = cfg.trillHold && b - a === 1 && Math.random() < 0.35 ? (b < 5 ? b + 1 : a > 1 ? a - 1 : 0) : 0;
   const items = [], cuts = [0];
-  for (let r = 0; r < cfg.reps; r++){ const L = Math.random() < 0.5 ? 8 : 12, up = r % 2 === 1; for (let i = 0; i < L; i++) items.push(it((i % 2 === 0) !== up ? a : b)); cuts.push(items.length); }
-  return {kind:'trill', name:'tr' + pr, label:a + '·' + b + ' 트릴 · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + ' 묶음' : ''), items, cuts, ksig:P.ksig};
+  for (let r = 0; r < cfg.reps; r++){ const L = Math.random() < 0.5 ? 8 : 12, up = r % 2 === 1; if (hold) items.push(Object.assign(it(hold), {hold:true})); for (let i = 0; i < L; i++) items.push(it((i % 2 === 0) !== up ? a : b)); cuts.push(items.length); }
+  const key = pr + (hold ? 'h' + hold : '');
+  return {kind:'trill', name:'tr' + key, label:a + '·' + b + ' 트릴' + (hold ? ' (' + hold + '번 누른 채, 첫 음을 누르고 떼지 마)' : '') + ' · ' + P.where + (cfg.grp ? ' · ' + cfg.grp + ' 묶음' : ''), items, cuts, ksig:P.ksig};
 }
 /* 연타 모드(v0.09부터): 같은 건반을 거듭 친다. ① 한 손가락으로 4~8번 ② 손가락 바꿔 치기(4321처럼 같은 건반을 손가락을 바꿔 가며, 피아노 같은음 반복의 표준 운지) */
 function makeTapTask(ff, tf, agg){
@@ -1049,7 +1116,7 @@ function drawStaff(host, opt){
 /* ───────── 세션 ───────── */
 let queue = [], qi = 0, pos = 0, phase = 'idle';   // idle → ready → running → done
 let S = null, lastT = null, lastDigit = null, hadErr = false, tIvs = [], tErr = false, lastIv = null, fastNow = false;
-let strikeT = -1e9, strikeM = -1;                   // 마지막으로 받아들인 타건(잔향 변화 걸러내기용)
+let strikeT = -1e9, strikeM = -1, strikeM2 = -1;                   // 마지막으로 받아들인 타건(잔향 변화 걸러내기용)
 let tapRun = {m:-1, n:0, pend:[]}, dbg = [], lastRec = null, heardText = '';
 /* 훈련 중 저장(v0.03부터): 과제에 아직 소리를 저장하지 않은 건반이 있으면, 그 과제를 시작하기 전에 그 건반들만 저장한다 */
 let need = [], needTotal = 0, needSt = {hits:[], rej:{}, lastT:-1}, needMsg = '', needT0 = null, graceUntil = -1;
@@ -1078,7 +1145,7 @@ function trainEvent(ev){
   const e = task.items[pos], ei = e.m - cfg.lo, sims = simsOf(ev.feat), dt = ev.t - strikeT;
   let best = 0, second = -1; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
   for (let i = 0; i < sims.length; i++) if (i !== best && (second < 0 || sims[i] > sims[second])) second = i;
-  const se = sims[ei], sb = sims[best], got = cfg.lo + best, octave = best !== ei && Math.abs(best - ei) % 12 === 0;
+  const se = sims[ei], sb = sims[best], octave = best !== ei && Math.abs(best - ei) % 12 === 0;
   /* 판정(v0.07부터 너그럽게): 기대한 건반이 가장 닮았으면 맞음. 다른 건반이 조금 더 닮았거나(차이 0.15 미만) 옥타브 관계 건반이면 애매하지만 맞은 것으로 친다.
      틀림은 다른 건반이 뚜렷이 더 닮았을 때만. 방금 친 건반으로 들린 소리는 잔향일 때가 많아서, 다시 세게 친 흔적이 뚜렷할 때만 틀림으로 센다 */
   let kind;
@@ -1086,15 +1153,22 @@ function trainEvent(ev){
   else if (best === ei) kind = 'ok';
   else if (octave || (se >= SIM_LOW && sb - se < SIM_NEAR)) kind = 'unsure';
   else kind = sb >= 0.5 ? 'wrong' : 'unknown';
+  /* v0.10: 악보 정보 판정(judgeNew)을 같이 돌린다. 둘 중 하나라도 맞다고 하면 받아 주고, 틀림은 둘 다 틀렸다고 할 때만.
+     두 판정 결과와 반음 격자 소리를 원자료에 남겨서, 실제 연주 기록으로 나중에 판정을 다시 맞춰 볼 수 있게 한다 */
+  const lfs = featLfs(ev.feat), jn = judgeNew(lfs, tlfs, ei, [strikeM - cfg.lo, strikeM2 - cfg.lo]), kOld = kind;
+  let got = cfg.lo + best;
+  if (kOld === 'wrong' && jn.kind === 'wrong') kind = 'wrong';
+  else if (['ok','unsure'].includes(kOld) || ['ok','unsure'].includes(jn.kind)){ kind = kOld === 'ok' || jn.kind === 'ok' ? 'ok' : 'unsure'; got = e.m; }
+  else kind = 'unknown';
   let act;
-  if (ev.weak) act = (best === ei && se >= 0.5 && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
+  if (ev.weak) act = (((best === ei && se >= 0.5) || (jn.kind === 'ok' && jn.se >= 0.6)) && strikeM !== e.m) ? 'ok' : 'skip';   // 여린 타건: 기대한 건반과 또렷이 닮았고, 방금 친 건반이 아닐 때만 받아 준다
   else if (kind !== 'unknown' && got === strikeM && (dt < ECHO_S || (ev.fresh < 0.10 && ev.drop < 1.0))) act = 'echo';
   else if (kind === 'wrong' && got === strikeM && !(sb - se >= 0.25 && ev.drop >= 3)) act = 'echo';
   else act = kind;
   dbg.push([ev.t.toFixed(3), noteName(e.m), act, noteName(got), r0(se * 100), r0(sb * 100), ev.weak ? 'w' : '-', ev.fresh.toFixed(2), ev.drop.toFixed(1), r0(ev.db)].join(' '));
   if (dbg.length > 4000) dbg.shift();
   { // 원자료(v0.09부터): 들린 소리 하나하나를 판정과 함께 남긴다. 세션 시작 전(첫 음)은 잠시 들고 있다가 시작할 때 넣는다
-    const row = ['n', ev.t, qi, pos, act, got, r0(se * 100), r0(sb * 100), +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1)];
+    const row = ['n', ev.t, qi, pos, act, got, r0(se * 100), r0(sb * 100), +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), kOld, cfg.lo + best, jn.kind, jn.wcand >= 0 ? cfg.lo + jn.wcand : -1, r0(jn.ne * 1000), r0((jn.se || 0) * 100), r0(jn.nw * 1000), r0(jn.fit * 100), vecPack(lfs)];
     if (S && S.ev) S.ev.push(row); else pendEv = row; }
   lastHeard = act === 'skip' || act === 'echo' ? lastHeard : (act === 'unknown' ? '닮은 건반 없음' : noteKo(got) + ' ' + r0(sb * 100) + '%');
   if (act === 'skip' || act === 'echo') return;
@@ -1111,7 +1185,7 @@ function trainEvent(ev){
 }
 const SIM_LOW = 0.35, SIM_NEAR = 0.15;
 let lastHeard = '', calDirty = false;
-function learn(m, feat){ const k = cal.keys[m]; if (!k) return; k.ex = k.ex || []; k.ex.push(featPack(feat)); if (k.ex.length > EX_MAX) k.ex.shift(); const set = tsets[m - cfg.lo]; if (set){ set.push(feat); if (set.length > EX_MAX + 1) set.splice(1, 1); } calDirty = true; if (S) S.learned = (S.learned || 0) + 1; }
+function learn(m, feat){ const k = cal.keys[m]; if (!k) return; k.ex = k.ex || []; k.ex.push(featPack(feat)); if (k.ex.length > EX_MAX) k.ex.shift(); const set = tsets[m - cfg.lo]; if (set){ set.push(feat); if (set.length > EX_MAX + 1) set.splice(1, 1); tlfs[m - cfg.lo] = set.map(featLfs); } calDirty = true; if (S) S.learned = (S.learned || 0) + 1; }
 /* 연습 중 고치기(v0.07부터): 인식이 막혔을 때 세션을 멈추고 ① 지금 칠 건반의 소리를 다시 저장 ② 이 음을 넘어가기 ③ 감도 바꾸기. 멈춘 시간은 세션 시간·간격에서 뺀다 */
 let fixOpen = false, fixT0 = 0;
 const nowT = () => det ? det.samples() / det.fs : 0;
@@ -1147,7 +1221,7 @@ function onCorrect(e, t, sim, unsure, db){
     if (!hadErr){
       S.ivs.push(iv); tIvs.push(iv); lastIv = iv; const F = S.fingers[f] || (S.fingers[f] = {n:0, sum:0, hits:0, errN:0}); F.n++; F.sum += iv;
       if (lastDigit){ const k = lastDigit + '' + d, P = S.pairs[k] || (S.pairs[k] = {n:0, sum:0}); P.n++; P.sum += iv; }   // 손가락 이음(앞→뒤)별 간격
-      if (task.kind === 'trill' && lastDigit && lastDigit !== d){   // 트릴: 쌍별 속도와 고르기(아래→위, 위→아래 간격을 따로)
+      if (task.kind === 'trill' && lastDigit && lastDigit !== d && !e.hold && task.name[2] <= String(Math.min(lastDigit, d)) && String(Math.max(lastDigit, d)) <= task.name[3] && !(task.items[pos - 1] && task.items[pos - 1].hold)){   // 트릴: 쌍별 속도와 고르기(아래→위, 위→아래 간격을 따로)
         const k = task.name.slice(2), X = S.trill[k] || (S.trill[k] = {n:0, sum:0, sq:0, up:{n:0, sum:0}, dn:{n:0, sum:0}}), dir = d > lastDigit ? X.up : X.dn;
         X.n++; X.sum += iv; X.sq += iv * iv; dir.n++; dir.sum += iv; }
     }
@@ -1160,7 +1234,7 @@ function onCorrect(e, t, sim, unsure, db){
   S.ok++; S.simSum += sim; S.simN++;
   if (Number.isFinite(db) && db > -90){ const V = S.vol[f] || (S.vol[f] = {n:0, sum:0}); V.n++; V.sum += db; S.volAll.n++; S.volAll.sum += db; }   // 음량(v0.08부터): 맞게 친 음의 타건 순간 세기
   { const F = S.fingers[f] || (S.fingers[f] = {n:0, sum:0, hits:0, errN:0}); F.hits++; if (hadErr) F.errN++; }
-  lastT = t; lastDigit = d; strikeT = t; strikeM = e.m; hadErr = false; pos++;
+  lastT = t; lastDigit = d; strikeT = t; if (strikeM !== e.m) strikeM2 = strikeM; strikeM = e.m; hadErr = false; pos++;
   if (pos >= task.items.length){
     if (tIvs.length){ const P = S.pats[task.name] || (S.pats[task.name] = {n:0, sum:0, err:0}); P.n++; P.sum += mean(tIvs); if (tErr) P.err++; }
     qi++; pos = 0;
@@ -1172,7 +1246,7 @@ function onCorrect(e, t, sim, unsure, db){
 function onWrong(e, got, t){
   if (phase !== 'running'){ renderHeard(); return; }
   S.errs++; hadErr = true; const k = e.f + '@' + (got - e.m); S.miss[k] = (S.miss[k] || 0) + 1;   // 어느 손가락 차례에 몇 반음 빗나갔는지
-  strikeT = t; strikeM = got;
+  strikeT = t; if (strikeM !== got) strikeM2 = strikeM; strikeM = got;
   flashKey(got, 'wrong'); renderGauges(); renderHeard();
 }
 /* 증상 발현: 직전에 친 손가락에서 지금 치려던 손가락으로 넘어가는 중에 나왔다는 뜻으로 '앞>뒤'로 적는다. 그 구간은 간격 계산에서 뺀다 */
@@ -1215,7 +1289,8 @@ function finish(partial){
   rawPut({app:'batr-piano-raw', id:rec.id, ts, v:APP_V, range:rec.range, cfg:rec.cfg,
     tasks:queue.slice(0, Math.max(qi, 1)).map(tk => ({kind:tk.kind, name:tk.name, label:tk.label, cuts:tk.cuts, items:tk.items.map(x => x.m + ':' + x.f).join(' ')})),
     ev:S.ev.map(a => { const b = a.slice(); b[1] = rel(b[1]); return b; }),
-    fmt:'n=[n, ms, 과제, 자리, 판정(ok/unsure/wrong/unknown/echo/skip), 가장 닮은 건반, 기대 건반 닮음%, 가장 닮음%, dB, 여림, 새소리몫, 음량변화] · y=[y, ms, 과제, 자리] 증상 · f=[f, ms, open/close/skip/recal, 과제, 자리] 고치기'});
+    lfsTpl:(() => { const o = {}; for (let i = 0; i < tlfs.length; i++) if (tlfs[i]) o[cfg.lo + i] = tlfs[i].map(vecPack); return o; })(), lfsGrid:{lo:LFS_LO, hi:LFS_HI, perSemitone:LFS_R},
+    fmt:'n=[n, ms, 과제, 자리, 최종 판정(ok/unsure/wrong/unknown/echo/skip), 판정 건반, 기대 건반 닮음%, 가장 닮음%, dB, 여림, 새소리몫, 음량변화, (v0.10) 이전 판정, 가장 닮은 건반, 새 판정, 새 판정 경쟁 건반, 칠 음 필요도‰, 칠 음 몫%, 경쟁 건반 필요도‰, 설명된 몫%, 반음 격자 소리(base64)] · y=[y, ms, 과제, 자리] 증상 · f=[f, ms, open/close/skip/recal, 과제, 자리] 고치기'});
   sessions.push(rec); lastRec = rec; calDirty = false; const okSave = save();
   S = null; lastT = null; hadErr = false;
   renderTrain(); setMsg(okSave ? '세션 끝. 기록했어.' + (isNormal(rec) ? '' : ' (' + modeLabel(rec) + ' 연습으로 따로 표시)') : '세션 끝. 저장 공간이 막혀서 기록을 남기지 못했어.');
@@ -1226,7 +1301,7 @@ async function arm(){
   if (phase === 'ready'){ phase = 'idle'; need = []; renderTrain(); return; }
   if (!micOn && !(await startMic())){ setMsg('마이크를 켜지 못했어: ' + $('micStat').textContent.replace('마이크: ', '')); return; }
   if (phase === 'done' || qi > 0 || pos > 0) newQueue();
-  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; pendEv = null; heardText = ''; strikeT = -1e9; strikeM = -1; graceUntil = -1;
+  phase = 'ready'; lastT = null; lastDigit = null; hadErr = false; S = null; dbg = []; pendEv = null; heardText = ''; strikeT = -1e9; strikeM = -1; strikeM2 = -1; graceUntil = -1;
   checkNeed(null); renderTrain();
 }
 
@@ -1335,7 +1410,7 @@ function renderResults(rec, practice){
   const tbl = (title, heads, rows) => { const b = el('div', {class:'blk'}, el('h3', null, title)), t = el('table'), hr = el('tr'); heads.forEach(h => hr.append(el('th', null, h))); t.append(hr);
     rows.forEach(r => { const tr = el('tr', null, el('td', null, r[0])); r.slice(1).forEach(v => tr.append(el('td', {class:'n'}, v))); t.append(tr); }); b.append(el('div', {class:'scroll'}, t)); return b; };
   const tk = Object.keys(rec.trills || {}).sort((a,b) => rec.trills[b].iki - rec.trills[a].iki);
-  if (tk.length) body.append(tbl('트릴 (쌍별, 느린 순 · 고르기는 간격이 들쭉날쭉한 정도, 작을수록 고름)', ['쌍','평균','아래→위','위→아래','고르기','횟수'], tk.map(k => { const x = rec.trills[k]; return [k[0] + '·' + k[1], x.iki + ' ms', x.up != null ? x.up + ' ms' : '–', x.dn != null ? x.dn + ' ms' : '–', r0(x.cv * 100) + '%', String(x.n)]; })));
+  if (tk.length) body.append(tbl('트릴 (쌍별, 느린 순 · 고르기는 간격이 들쭉날쭉한 정도, 작을수록 고름)', ['쌍','평균','아래→위','위→아래','고르기','횟수'], tk.map(k => { const x = rec.trills[k]; return [trillName(k), x.iki + ' ms', x.up != null ? x.up + ' ms' : '–', x.dn != null ? x.dn + ' ms' : '–', r0(x.cv * 100) + '%', String(x.n)]; })));
   const pr = Object.keys(rec.pairs || {}).filter(k => rec.pairs[k].n >= 3 && k[0] !== k[1]).sort((a,b) => rec.pairs[b].iki - rec.pairs[a].iki).slice(0, 8);
   if (pr.length) body.append(tbl('손가락 이음별 간격 (앞 → 뒤, 느린 순)', ['이음','평균','횟수'], pr.map(k => [k[0] + '번 → ' + k[1] + '번', rec.pairs[k].iki + ' ms', String(rec.pairs[k].n)])));
   const pk = Object.keys(rec.pats || {}).sort((a,b) => rec.pats[b].iki - rec.pats[a].iki);
@@ -1416,10 +1491,10 @@ function renderHistory(){
     for (const f of (shown.length ? shown : FORDER)){ const i = el('i'); i.style.background = 'var(--f-' + f + ')'; lg.append(el('span', null, i, FINGER[f])); }
     lineChart($('chVol'), shown.map(f => ({name:FINGER[f], color:'var(--f-' + f + ')', values:val(f)})), rv.map(r => fmtDate(r.ts)), 'v0.08부터 세션을 마치면 쌓여.', {unit:'dB', neg:true, minSpan:2, dec:true}); }
   { // 트릴 모드(v0.09부터): 쌍별 평균 간격
-    const rt = sessions.filter(r => r.trills).slice(-30), ks = Object.keys(TRILL_W).filter(k => rt.some(r => r.trills[k])), lg = $('trillLegend'); lg.replaceChildren();
-    const TC = k => 'var(--f-' + FKEY[+k[1]] + ')', TD = {13:'7 4', 24:'7 4', 35:'7 4'};   // 색은 위쪽 손가락, 한 칸 건너뛴 쌍은 점선
-    const ser = ks.map(k => ({name:k[0] + '·' + k[1], color:TC(k), dash:TD[k], values:rt.map(r => r.trills[k] ? r.trills[k].iki : null)}));
-    for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name + (x.dash ? ' (점선)' : ''))); }
+    const rt = sessions.filter(r => r.trills).slice(-30), ks = [...new Set(rt.flatMap(r => Object.keys(r.trills)))].sort(), lg = $('trillLegend'); lg.replaceChildren();
+    const TC = k => 'var(--f-' + FKEY[+k[1]] + ')', TD = k => k[2] === 'h' ? '1.5 4' : TRILL_W[k.slice(0, 2)] < 1 ? '7 4' : '';   // 색은 위쪽 손가락, 한 칸 건너뛴 쌍은 점선
+    const ser = ks.map(k => ({name:trillName(k), color:TC(k), dash:TD(k), values:rt.map(r => r.trills[k] ? r.trills[k].iki : null)}));
+    for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name + (x.dash === '7 4' ? ' (긴 점선)' : x.dash ? ' (짧은 점선)' : ''))); }
     if (!ser.length) lg.append(el('span', null, '\u00a0'));
     lineChart($('chTrill'), ser, rt.map(r => fmtDate(r.ts)), '트릴 모드로 세션을 마치면 쌓여.', {join:true}); }
   { // 연타 모드(v0.09부터): 한 손가락 연타 간격
@@ -1453,6 +1528,8 @@ function syncSettings(){
   $('gate').value = cfg.gate; $('gateOut').textContent = cfg.gate + ' dB';
   for (const k of KINDS) $(KIND_ID[k]).checked = cfg.kinds[k];
   for (const t of PTYPES) $(PT_ID[t]).checked = cfg.ptypes[t];
+  for (const x of document.querySelectorAll('[data-tp]')) x.checked = !!cfg.trillPairs[x.dataset.tp];
+  $('trillHold').checked = cfg.trillHold;
   for (const r of document.querySelectorAll('input[name=view]')) r.checked = r.value === cfg.view;
   $('posSel').hidden = cfg.posMode !== 'fixed'; $('posSel').value = String(cfg.pos);
   $('loSel').value = String(cfg.lo); $('octSel').value = String(cfg.oct);
@@ -1469,6 +1546,8 @@ $('cap').addEventListener('input', () => { cfg.cap = +$('cap').value; settingCha
 $('sens').addEventListener('input', () => { cfg.sens = +$('sens').value; settingChanged(false); });
 $('gate').addEventListener('input', () => { cfg.gate = +$('gate').value; settingChanged(false); });
 for (const k of KINDS) $(KIND_ID[k]).addEventListener('change', () => { cfg.kinds[k] = $(KIND_ID[k]).checked; if (!KINDS.some(x => cfg.kinds[x])) cfg.kinds[k] = true; settingChanged(true); });
+for (const x of document.querySelectorAll('[data-tp]')) x.addEventListener('change', () => { cfg.trillPairs[x.dataset.tp] = x.checked; if (!Object.values(cfg.trillPairs).some(Boolean)) cfg.trillPairs[x.dataset.tp] = true; settingChanged(true); });
+$('trillHold').addEventListener('change', () => { cfg.trillHold = $('trillHold').checked; settingChanged(true); });
 for (const t of PTYPES) $(PT_ID[t]).addEventListener('change', () => { cfg.ptypes[t] = $(PT_ID[t]).checked; if (!PTYPES.some(x => cfg.ptypes[x])) cfg.ptypes[t] = true; settingChanged(true); });
 for (const r of document.querySelectorAll('input[name=view]')) r.addEventListener('change', () => { cfg.view = r.value; settingChanged(false); });
 function rangeChanged(){
