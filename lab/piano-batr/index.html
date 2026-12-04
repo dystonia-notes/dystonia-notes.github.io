@@ -619,7 +619,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 11;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 12;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -1534,14 +1534,14 @@ function renderHistory(){
   const draw = (field, hostId, legId, empty) => {
     const val = f => rs.map(r => r[field] && r[field][f] && r[field][f].iki != null ? r[field][f].iki : null), shown = FORDER.filter(f => val(f).some(v => v != null)), lg = $(legId); lg.replaceChildren();
     for (const f of (shown.length ? shown : FORDER)){ const i = el('i'); i.style.background = 'var(--f-' + f + ')'; lg.append(el('span', null, i, FINGER[f])); }
-    lineChart($(hostId), shown.map(f => ({name:FINGER[f], color:'var(--f-' + f + ')', values:val(f)})), labels, empty);
+    lineChart($(hostId), shown.map(f => ({name:FINGER[f], color:'var(--f-' + f + ')', values:val(f)})), labels, empty, {join:true});   // 중간에 기록이 없어도 선은 잇는다
   };
   draw('fingers', 'chFinger', 'fingerLegend', '세션을 마치면 여기에 추이가 쌓여.');
   draw('taps', 'chTap', 'tapLegend', '같은 건반을 3번 이상 이어 친 세션부터 쌓여.');
   { // 손가락별 음량(v0.08부터): 세션 평균과의 차이. 0보다 아래면 다른 손가락보다 약하게 친 것
     const rv = rs.filter(r => r.vol && Object.keys(r.vol).length), val = f => rv.map(r => r.vol[f] ? r.vol[f].d : null), shown = FORDER.filter(f => val(f).some(v => v != null)), lg = $('volLegend'); lg.replaceChildren();
     for (const f of (shown.length ? shown : FORDER)){ const i = el('i'); i.style.background = 'var(--f-' + f + ')'; lg.append(el('span', null, i, FINGER[f])); }
-    lineChart($('chVol'), shown.map(f => ({name:FINGER[f], color:'var(--f-' + f + ')', values:val(f)})), rv.map(r => fmtDate(r.ts)), 'v0.08부터 세션을 마치면 쌓여.', {unit:'dB', neg:true, minSpan:2, dec:true}); }
+    lineChart($('chVol'), shown.map(f => ({name:FINGER[f], color:'var(--f-' + f + ')', values:val(f)})), rv.map(r => fmtDate(r.ts)), 'v0.08부터 세션을 마치면 쌓여.', {unit:'dB', neg:true, minSpan:2, dec:true, join:true}); }
   { // 트릴 모드(v0.09부터): 쌍별 평균 간격
     const rt = sessions.filter(r => r.trills).slice(-30), ks = [...new Set(rt.flatMap(r => Object.keys(r.trills)))].sort(), lg = $('trillLegend'); lg.replaceChildren();
     const TC = k => 'var(--f-' + FKEY[+k[1]] + ')', TD = k => k[2] === 'h' ? '1.5 4' : TRILL_W[k.slice(0, 2)] < 1 ? '7 4' : '';   // 색은 위쪽 손가락, 한 칸 건너뛴 쌍은 점선
