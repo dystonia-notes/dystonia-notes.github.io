@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dystonia-notes.github.io/sitemap.xml
