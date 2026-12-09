@@ -681,7 +681,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 22;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 23;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -819,9 +819,17 @@ function batrEvent(ev){
   const pat = batrPat(), keys = bS.keys, f = pat[bS.pos % pat.length], m = keys[f - 1], ei = m - cfg.lo, sims = simsOf(ev.feat);
   let best = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
   const se = sims[ei] || 0, jn = judgeNew(featLfs(ev.feat), tlfs, ei, bS.lastM != null ? [bS.lastM - cfg.lo] : []);
-  const ok = (best === ei && se >= 0.4) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.45);
+  let ok = (best === ei && se >= 0.4) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.45), leg = 0;
   const echo = bS.lastM === m && bS.lastT != null && ev.t * 1000 - bS.lastT < 250;
-  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1));
+  /* 레가토(v0.23): 앞 음이 아직 울리는 중이라 새 음이 앞 음에 묻히기 쉽다. 앞 음(과 그 옥타브)을 빼고 가장 닮은 건반이
+     기대한 쪽(앞 음보다 높이/낮이)에 있고 기대한 건반과 가까우면(4반음 안) 다음 음으로 받는다 — 순서가 정해진 BATR이라 가능한 너그러움 */
+  const held = bS.lastM;
+  if (!ok && !echo && held != null && held !== m && !ev.weak){
+    let b2 = -1; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k === held || Math.abs(k - held) === 12) continue; if (b2 < 0 || sims[i] > sims[b2]) b2 = i; }
+    const bm = cfg.lo + b2, dir = Math.sign(m - held);
+    if (b2 >= 0 && se >= 0.25 && (bm === m || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
+  }
+  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg);
   if (!ok || echo){ if (!ev.weak) bHeard = '다른 소리로 들렸어(' + noteKo(cfg.lo + best) + ') — 무시'; renderBatrHeard(); return; }
   batrAdvance(f, m, ev.t * 1000);
 }
@@ -865,7 +873,7 @@ function batrEnd(){
   const rec = {id:bS.id, ts:bS.t0, v:APP_V, hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, voice:!!bS.voice, oAll:bS.voice ? {mean:on ? Math.round(os / on) : null, sd:bSd(on, os, oq)} : undefined, hold:bS.voice ? hold : undefined, pat:bS.pat, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
     full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, lim:JSON.parse(JSON.stringify(bcfg.lim)), dir:JSON.parse(JSON.stringify(bcfg.dir))};
   if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, hand:rec.hand, sound:rec.sound, voice:rec.voice, pat:rec.pat, keys:rec.keys, ev:bS.ev,
-    fmt:'v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
+    fmt:'n 끝의 마지막 값=레가토 규칙으로 받음(1) · v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
   vTap = null; bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
   renderBatr(); renderBatrLog();
   if (dur >= 60) batrAsk(rec);
