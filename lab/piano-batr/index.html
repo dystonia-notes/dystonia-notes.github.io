@@ -305,6 +305,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     <div class="bask" id="bAsk" hidden></div>
     <div class="actions bact">
       <button class="btn" id="bSkip" type="button" disabled>다음 음으로</button>
+      <button class="btn" id="bUndo" type="button" hidden disabled>되돌리기 (잘못 잡힘)</button>
       <button class="btn primary" id="bStart" type="button">BATR 시작</button>
       <button class="btn" id="bEnd" type="button" hidden>세션 끝 (기록)</button>
       <button class="btn ghost" id="bAbort" type="button" hidden>중단 (기록 안 함)</button>
@@ -320,7 +321,9 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="row"><label for="bHand">손 (손마다 손 자리·건반·속도 기준·기록이 따로)</label><div class="ctl"><select id="bHand"><option value="R">오른손</option><option value="L">왼손</option></select></div></div>
       <div class="row"><label for="bThumb">손 자리 (고르면 아래 건반을 흰 건반 다섯 개로 채움)</label><div class="ctl"><select id="bThumb"></select></div></div>
       <div class="row"><label>손가락별 건반 (1~5번이 누를 건반을 직접)</label><div class="checks" id="bFk"></div></div>
-      <div class="row"><label>방식</label><div class="seg" role="radiogroup" aria-label="BATR 방식"><label><input type="radio" name="bsound" value="1"><span>소리 모드</span></label><label><input type="radio" name="bsound" value="0"><span>무음 모드</span></label></div></div>
+      <div class="row"><label>방식</label><div class="seg" role="radiogroup" aria-label="BATR 방식"><label><input type="radio" name="bsound" value="1"><span>소리 모드</span></label><label><input type="radio" name="bsound" value="0"><span>무음 모드</span></label><label><input type="radio" name="bsound" value="v"><span>목소리 모드</span></label></div></div>
+      <div class="row" id="bVRow" hidden><label for="bVSens">목소리 민감도 (조용할 때보다 이만큼 커지면 말한 걸로 봐 — 잡음이 잡히면 올리고, 말이 안 잡히면 내려)</label><div class="ctl"><input type="range" id="bVSens" min="6" max="30" step="1"><output id="bVSensOut"></output></div></div>
+      <p class="note">목소리 모드: 소리가 안 날 만큼 느리게 칠 때. 건반을 다 누른 순간 「도」, 앞 손가락을 다 뗀 순간 「릴리즈」처럼 짧게 말해 줘. 말은 아무거나 괜찮아 — 목소리가 시작된 순간만 재. 순서: 첫 음 누름 → 다음 음 누름 → 앞 음 뗌 → …</p>
       <p class="note">소리 모드는 마이크로 음을 잡아 손가락 사이 간격을 재고, 기준보다 빠르면 경고해. 소리가 안 날 만큼 느리게 칠 때는 무음 모드 — 세션 시간만 재.</p>
       <div class="row"><label for="bGap">쉼으로 보는 간격 (소리 모드: 이보다 오래 음이 없으면 쉰 것으로, 속도에 안 넣음)</label><div class="ctl"><input type="range" id="bGap" min="3" max="60" step="1"><output id="bGapOut"></output></div></div>
       <div class="row"><label>속도 상한 — 그 손가락에 닿기까지 최소 간격 (ms, 0 = 끔)</label>
@@ -676,7 +679,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 19;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 20;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -689,14 +692,14 @@ const $ = id => document.getElementById(id);
    · 소리 모드: 마이크로 음을 잡아 간격을 잰다. 무음 모드: 소리가 안 날 만큼 느릴 때 — 시간만 잰다
    기록은 훈련 기록과 따로(batrSessions). 원자료도 따로 남긴다 */
 const BATR_PATS = {p1:'123454321', p2:'13243534231'};
-const BATR_DEF = {pat:'p1', custom:'12345', thumb:0, sound:true, restGap:10, lim:{1:0, 2:0, 3:0, 4:0, 5:0}, dir:{}, fx:true, viewFrom:0, hand:'R', alt:null};   // v0.18: 속도 기준은 처음엔 꺼 둠(0) — 기록을 보고 정한다
+const BATR_DEF = {pat:'p1', custom:'12345', thumb:0, sound:true, restGap:10, lim:{1:0, 2:0, 3:0, 4:0, 5:0}, dir:{}, fx:true, viewFrom:0, hand:'R', alt:null, voice:false, vSens:14};   // v0.18: 속도 기준은 처음엔 꺼 둠(0) — 기록을 보고 정한다
 let bcfg = JSON.parse(JSON.stringify(BATR_DEF)), batrSessions = [];
 let bS = null, bTick = null, bWarn = '', bHeard = '', bWarnAt = 0;
 function batrAdopt(c){
   if (!c || typeof c !== 'object') return;
   if (['p1','p2','custom'].includes(c.pat)) bcfg.pat = c.pat;
   if (typeof c.custom === 'string' && /^[1-5]{2,40}$/.test(c.custom)) bcfg.custom = c.custom;
-  bcfg.thumb = num(c.thumb, 0); bcfg.fk = Array.isArray(c.fk) && c.fk.length === 5 && c.fk.every(Number.isInteger) ? c.fk.slice() : null; bcfg.sound = c.sound !== false; bcfg.restGap = Math.min(120, Math.max(3, num(c.restGap, 10))); bcfg.fx = c.fx !== false; bcfg.viewFrom = Math.max(0, num(c.viewFrom, 0));
+  bcfg.thumb = num(c.thumb, 0); bcfg.fk = Array.isArray(c.fk) && c.fk.length === 5 && c.fk.every(Number.isInteger) ? c.fk.slice() : null; bcfg.sound = c.sound !== false; bcfg.voice = c.voice === true && !bcfg.sound; bcfg.vSens = Math.min(30, Math.max(6, num(c.vSens, 14))); bcfg.restGap = Math.min(120, Math.max(3, num(c.restGap, 10))); bcfg.fx = c.fx !== false; bcfg.viewFrom = Math.max(0, num(c.viewFrom, 0));
   if (c.lim) for (const d of [1,2,3,4,5]) bcfg.lim[d] = Math.min(600000, Math.max(0, num(c.lim[d], bcfg.lim[d])));
   if ([1,2,3,4,5].every(d => bcfg.lim[d] === (d >= 4 ? 1500 : 1000))) for (const d of [1,2,3,4,5]) bcfg.lim[d] = 0;   // v0.16의 임시 기본값 그대로면 끈다
   bcfg.dir = {}; if (c.dir && typeof c.dir === 'object') for (const k of Object.keys(c.dir)) if (/^[1-5]{2}$/.test(k) && k[0] !== k[1]) bcfg.dir[k] = Math.min(600000, Math.max(0, num(c.dir[k], 0)));
@@ -732,17 +735,18 @@ function curKeys(){ const fk = bcfg.fk; if (Array.isArray(fk) && fk.length === 5
 function batrThumb(){ const ts = batrThumbs(); if (ts.includes(bcfg.thumb)) return bcfg.thumb; const bs = ts.filter(m => m % 12 === (bcfg.hand === 'L' ? 5 : 11)); return bs.length ? bs[bs.length - 1] : ts[ts.length - 1]; }
 const batrLim = (a, b) => b == null ? 0 : (bcfg.dir[a + '' + b] != null ? bcfg.dir[a + '' + b] : bcfg.lim[b]);
 const fmtMin = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + pad2(s % 60); };
-function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, warn:0, B:[], C:[], improve:false, ev:[], sound:bcfg.sound, pat:batrPat().join(''), thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
+function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, warn:0, B:[], C:[], improve:false, ev:[], sound:bcfg.sound, voice:!bcfg.sound && bcfg.voice, vExp:'p', pressT:{}, hist:[], ov:{}, hold:{}, pat:batrPat().join(''), thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
 async function batrStart(){
+  if (!bcfg.sound && bcfg.voice){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 마이크 권한을 확인해 줘.'; renderBatr(); return; } }
   if (bcfg.sound){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 무음 모드로 하거나 마이크 권한을 확인해 줘.'; renderBatr(); return; }
     const miss = curKeys().filter(m => !cal.keys[m]); if (miss.length){ bWarn = '이 자리 건반 중 소리를 저장하지 않은 게 있어(' + miss.map(noteKo).join(', ') + '). 인식 설정에서 먼저 저장해 줘.'; renderBatr(); return; } }
-  bS = bFresh(); bWarn = ''; bHeard = ''; $('bAsk').hidden = true; bfx.start(); clearInterval(bTick); bTick = setInterval(batrTickFn, 500); renderBatr();
+  bS = bFresh(); bWarn = ''; bHeard = ''; $('bAsk').hidden = true; if (bS.voice) vReset(); bfx.start(); clearInterval(bTick); bTick = setInterval(batrTickFn, 500); renderBatr();
 }
 function bLog(...a){ if (bS) bS.ev.push(a); }
 function batrTickFn(){ if (!bS) return; renderBatrClock(); const m = Math.floor((Date.now() - bS.t0) / 60000); if (m > (bS.minRung || 0)){ bS.minRung = m; bfx.minute(); } }
 /* 효과음(v0.18): 피아노 소리를 가리지 않게 아주 작게. 한 바퀴마다 짧은 화음, 10바퀴마다 반짝, 1분마다 종. 경고는 부드러운 낮은 두 음.
    타건마다 나는 소리는 넣지 않는다(마이크가 피아노 소리를 잡아야 하니까) */
-function bTone(f, dur, gain, delay){ try{ if (!ctx) return; const t = ctx.currentTime + (delay || 0), o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04 * (gain || 1), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.05); }catch(e){} }
+function bTone(f, dur, gain, delay){ vMuteUntil = Math.max(vMuteUntil, performance.now() + ((delay || 0) + dur) * 1000 + 150); try{ if (!ctx) return; const t = ctx.currentTime + (delay || 0), o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04 * (gain || 1), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.05); }catch(e){} }
 const bfx = {
   on: () => bcfg.fx,
   cycle(n){ if (!bfx.on()) return; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bTone(f, 1.1, 0.8, i * 0.07)); if (n % 10 === 0) [1318.5, 1568, 2093, 2637].forEach((f, i) => bTone(f, 0.5, 0.5, 0.4 + i * 0.06)); },
@@ -752,6 +756,52 @@ const bfx = {
   end(){ if (bfx.on()) [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => bTone(f, 1.4, 0.8, i * 0.1)); },
 };
 function bBeep(f){ try{ if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.05; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18); }catch(e){} }
+/* ───────── 목소리 모드(v0.20) ─────────
+   소리가 안 날 만큼 느리게 칠 때: 누른 끝점과 뗀 끝점에서 짧게 말한다(「시」「도」「릴리즈」…, 말은 아무거나).
+   말을 알아듣지는 않고 '목소리가 시작된 순간'만 잡는다. 순서는 패턴이 정해 준다:
+   첫 음 누름 → (다음 음 누름 → 앞 음 뗌) 되풀이 = 레가토.
+   목소리 시작 = 10ms 조각의 소리 크기가 바닥 잡음보다 vSens dB 넘게 커진 순간(직전 0.15초는 조용했어야). 효과음이 나는 동안은 무시.
+   손끝에서 말이 나오기까지 늦음(0.2~0.3초)은 매번 비슷하면 간격에서 지워진다 — 흔들림만큼 오차 */
+let vMuteUntil = 0, vTap = null;
+const V = {fs:48000, n:0, buf:null, bi:0, floor:-70, quiet:0, on:false, lastOn:-1e9, level:-90};
+function vReset(){ V.fs = ctx ? ctx.sampleRate : 48000; V.n = 0; V.buf = new Float32Array(Math.round(V.fs * 0.01)); V.bi = 0; V.floor = -70; V.quiet = 0; V.on = false; V.lastOn = -1e9; V.warm = 0; vTap = vFeed; }
+function vFeed(x){
+  if (!bS || !bS.voice){ return; }
+  for (let i = 0; i < x.length; i++){
+    V.buf[V.bi++] = x[i]; V.n++;
+    if (V.bi < V.buf.length) continue; V.bi = 0;
+    let e = 0; for (let j = 0; j < V.buf.length; j++) e += V.buf[j] * V.buf[j];
+    const db = 10 * Math.log10(e / V.buf.length + 1e-12), tms = V.n / V.fs * 1000; V.level = db;
+    if (V.warm < 50){ V.warm++; V.floor = V.warm === 1 ? db : Math.min(V.floor, db) * 0.5 + V.floor * 0.5; continue; }   // 처음 0.5초: 바닥 잡음 잡기
+    const loud = db > V.floor + bcfg.vSens && db > -65;
+    if (!V.on){
+      if (loud && V.quiet >= 15 && tms - V.lastOn > 300){ V.on = true; V.lastOn = tms; V.quiet = 0; if (performance.now() >= vMuteUntil) vEvent(tms, db); }
+      else if (!loud){ V.quiet++; V.floor = db < V.floor ? db * 0.3 + V.floor * 0.7 : db * 0.01 + V.floor * 0.99; }   // 조용할 때만 바닥을 천천히 따라간다
+    } else if (db < V.floor + bcfg.vSens * 0.5){ if (++V.quiet >= 12){ V.on = false; } } else V.quiet = 0;
+  }
+}
+const vSnap = () => JSON.parse(JSON.stringify({pos:bS.pos, lastF:bS.lastF, lastM:bS.lastM, lastT:bS.lastT, trans:bS.trans, fing:bS.fing, pq:bS.pq, warn:bS.warn, rest:bS.rest, rests:bS.rests, longBreaks:bS.longBreaks, cycles:bS.cycles || 0, vExp:bS.vExp, pressT:bS.pressT, ov:bS.ov, hold:bS.hold, lastIv:bS.lastIv || null}));
+function vEvent(tms, db){
+  if (!bS || !bS.voice) return;
+  bS.hist.push(vSnap()); if (bS.hist.length > 20) bS.hist.shift();
+  const pat = batrPat();
+  if (bS.vExp === 'p'){
+    const f = pat[bS.pos % pat.length], m = bS.keys[f - 1], prev = bS.lastF;
+    bLog('v', Date.now() - bS.t0, Math.round(tms), 'p', f, +db.toFixed(1));
+    bS.pressT[f] = tms; batrAdvance(f, m, tms);
+    if (prev != null && prev !== f) bS.vExp = 'r';
+    bHeard = '누름 ' + f + '번' + (bS.lastIv && bS.lastIv.k[1] == f ? ' · ' + fmtMs(bS.lastIv.iv) : '');
+  } else {
+    const cur = bS.lastF, idx = (bS.pos - 2 + pat.length * 4) % pat.length, f = pat[idx], k = f + '' + cur;
+    bLog('v', Date.now() - bS.t0, Math.round(tms), 'r', f, +db.toFixed(1));
+    if (bS.pressT[cur] != null){ const o = tms - bS.pressT[cur], X = bS.ov[k] || (bS.ov[k] = {n:0, s:0, q:0, min:1e12}); X.n++; X.s += o; X.q += o * o; X.min = Math.min(X.min, o); bHeard = '뗌 ' + f + '번 · 겹침 ' + fmtMs(o); }
+    if (bS.pressT[f] != null){ const h = tms - bS.pressT[f], H = bS.hold[f] || (bS.hold[f] = {n:0, s:0}); H.n++; H.s += h; }
+    bS.vExp = 'p';
+  }
+  renderBatr();
+}
+/* 되돌리기: 잡음이나 헛말을 잡았을 때 마지막 한 번을 없던 일로 */
+function vUndo(){ if (!bS || !bS.voice || !bS.hist.length) return; Object.assign(bS, bS.hist.pop()); bLog('u', Date.now() - bS.t0); bHeard = '마지막 하나를 되돌렸어'; renderBatr(); }
 /* 소리 모드: 기대한 건반이 들리면 다음으로. 아주 여린 소리도 받는다(기대한 건반과 닮았을 때). 틀린 건반·잡음은 무시만 */
 function batrEvent(ev){
   if (!bS || !bS.sound) return;
@@ -797,12 +847,15 @@ function batrEnd(){
   clearInterval(bTick); bTick = null; bfx.end();
   const total = now - bS.t0, dur = Math.round(total / 1000), trans = {}, fing = {}; bS.active = Math.max(0, total - bS.rest);
   for (const k of Object.keys(bS.trans)){ const x = bS.trans[k]; trans[k] = {n:x.n, iki:Math.round(x.sum / x.n), sd:bSd(x.n, x.sum, x.sq), min:Math.round(x.min), warn:x.warn}; }
+  for (const k of Object.keys(bS.ov || {})){ const x = bS.ov[k]; (trans[k] || (trans[k] = {n:0, iki:null, min:null, warn:0})).ov = Math.round(x.s / x.n); trans[k].osd = bSd(x.n, x.s, x.q); trans[k].omin = Math.round(x.min); trans[k].ovN = x.n; }
+  const hold = {}; for (const k of Object.keys(bS.hold || {})){ const x = bS.hold[k]; hold[k] = Math.round(x.s / x.n); }
+  let on = 0, os = 0, oq = 0; for (const x of Object.values(bS.ov || {})){ on += x.n; os += x.s; oq += x.q; }
   for (const k of Object.keys(bS.fing)){ const x = bS.fing[k]; fing[k] = {n:x.n, iki:Math.round(x.sum / x.n), sd:bSd(x.n, x.sum, x.sq)}; }
-  const rec = {id:bS.id, ts:bS.t0, v:APP_V, hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, pat:bS.pat, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
+  const rec = {id:bS.id, ts:bS.t0, v:APP_V, hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, voice:!!bS.voice, oAll:bS.voice ? {mean:on ? Math.round(os / on) : null, sd:bSd(on, os, oq)} : undefined, hold:bS.voice ? hold : undefined, pat:bS.pat, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
     full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, lim:JSON.parse(JSON.stringify(bcfg.lim)), dir:JSON.parse(JSON.stringify(bcfg.dir))};
-  if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, hand:rec.hand, sound:rec.sound, pat:rec.pat, keys:rec.keys, ev:bS.ev,
-    fmt:'n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
-  bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
+  if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, hand:rec.hand, sound:rec.sound, voice:rec.voice, pat:rec.pat, keys:rec.keys, ev:bS.ev,
+    fmt:'v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
+  vTap = null; bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
   renderBatr(); renderBatrLog();
   if (dur >= 60) batrAsk(rec);
 }
@@ -812,7 +865,7 @@ function batrAsk(rec){
   for (const [v, t] of [['O','있었어 (O)'], ['X','없었어 (X)'], ['?','잘 모르겠어']]){ const b = el('button', {class:'btn', type:'button'}, t); b.addEventListener('click', () => { rec.improve = v; box.hidden = true; save(); renderBatrLog(); bWarn = '기록했어 — 개선 느낌: ' + t; renderBatr(); }); box.append(b); }
 }
 /* 중단(v0.18): 세션을 버린다 — 기록도 원자료도 남기지 않는다 */
-function batrAbort(){ if (!bS) return; clearInterval(bTick); bTick = null; bS = null; bWarn = '세션을 중단했어. 기록하지 않았어.'; renderBatr(); }
+function batrAbort(){ if (!bS) return; clearInterval(bTick); bTick = null; vTap = null; bS = null; bWarn = '세션을 중단했어. 기록하지 않았어.'; renderBatr(); }
 function batrImprove(){ if (!bS) return; bS.improve = true; bLog('i', Date.now() - bS.t0); bWarn = '개선 느낌을 표시했어. 기준을 빠르게 바꾸려면 BATR 설정에서 직접 바꿔. (확인하려고 빨리 쳐 보지는 말자)'; renderBatr(); }
 let saveT = null; function saveCfgSoon(){ clearTimeout(saveT); saveT = setTimeout(save, 400); }
 
@@ -821,24 +874,25 @@ function renderBatrClock(){
   if (!bS){ c.textContent = ''; $('bPhase').textContent = ''; return; }
   const now = Date.now(), total = now - bS.t0;
   c.textContent = '세션 ' + fmtMin(total) + ' · ' + (bS.cycles || 0) + '바퀴' + (total < 45 * 60000 ? ' · 45분까지 ' + fmtMin(45 * 60000 - total) : ' · 45분 채움');
-  const idle = bS.sound && bS.lastT != null && det ? (det.samples() / det.fs) * 1000 - bS.lastT : 0;
-  $('bPhase').textContent = bS.sound && idle > bcfg.restGap * 1000 ? '쉬는 중 ' + Math.floor(idle / 1000) + '초' : ''; $('bPhase').className = 'bphase rest';
+  const idle = bS.lastT == null ? 0 : bS.voice ? V.n / V.fs * 1000 - bS.lastT : bS.sound && det ? (det.samples() / det.fs) * 1000 - bS.lastT : 0;
+  $('bPhase').textContent = (bS.sound || bS.voice) && idle > bcfg.restGap * 1000 ? '쉬는 중 ' + Math.floor(idle / 1000) + '초' : ''; $('bPhase').className = 'bphase rest';
 }
 function renderBatrHeard(){ const h = $('bHeard'); if (h) h.textContent = bHeard ? '· 들림: ' + bHeard : ''; }
 function renderBatr(){
   if (!$('vBatr')) return;
   const pat = batrPat(), keys = bS ? bS.keys : curKeys(), pos = bS ? bS.pos % pat.length : -1;
   const items = pat.map(f => sharpN(keys[f - 1], f));
-  $('bPatName').textContent = (bcfg.pat === 'p1' ? '1단계 ' : bcfg.pat === 'p2' ? '2단계 ' : '직접 ') + pat.join('-') + ' · 건반 ' + keys.map((m, i) => (i + 1) + '=' + shortKo(m)).join(' ') + ' · ' + (bcfg.sound ? '소리 모드' : '무음 모드');
+  $('bPatName').textContent = (bcfg.pat === 'p1' ? '1단계 ' : bcfg.pat === 'p2' ? '2단계 ' : '직접 ') + pat.join('-') + ' · 건반 ' + keys.map((m, i) => (i + 1) + '=' + shortKo(m)).join(' ') + ' · ' + (bcfg.sound ? '소리 모드' : bcfg.voice ? '목소리 모드' : '무음 모드');
   fillSeq($('bSeq'), items, pos < 0 ? 0 : pos, pos);
   drawStaff($('bStaff'), {ksig:0, measures:[{items, done:pos < 0 ? 0 : pos, cur:pos}]});
   const play = !!bS, cur = bS ? pat[pos] : null, prev = bS ? bS.lastF : null;
   $('bNext').textContent = !bS ? '레가토로: 다음 손가락을 누른 뒤 앞 손가락을 떼. 손가락은 들어 올리지 말고, 증상·충동이 없는 속도로만.'
     : (prev && cur && prev !== cur ? (batrLim(prev, cur) > 0 ? prev + '→' + cur + ' 기준: ' + fmtMs(batrLim(prev, cur)) + '보다 천천히 (' + fmtMs(batrLim(prev, cur) * B_TOL) + ' 아래면 경고)' : prev + '→' + cur + ' · 증상·충동 없는 속도로') : cur + '번부터, 편한 속도로');
+  if (bS && bS.voice){ const say = bS.vExp === 'p' ? '누를 때 말하기 — ' + cur + '번 ' + shortKo(keys[cur - 1]) : '뗄 때 말하기 — ' + pat[(bS.pos - 2 + pat.length * 4) % pat.length] + '번 떼기 (릴리즈)'; $('bNext').textContent = say + ' · ' + $('bNext').textContent; }
   $('bWarn').textContent = bWarn; $('bWarn').hidden = !bWarn;
   renderBatrHeard(); renderBatrClock();
   $('bStart').hidden = !!bS; $('bEnd').hidden = !bS;
-  $('bAbort').hidden = !bS; $('bSkip').disabled = !play || !bcfg.sound; $('bSkip').hidden = !bcfg.sound;
+  $('bAbort').hidden = !bS; $('bSkip').disabled = !play || !bcfg.sound; $('bSkip').hidden = !bcfg.sound; $('bUndo').hidden = !(bS && bS.voice); $('bUndo').disabled = !(bS && bS.voice && bS.hist.length);
   const wk = batrWeeks(); $('bWeek').textContent = (bcfg.hand === 'L' ? '왼손 · ' : '오른손 · ') + wk;
 }
 const bMine = () => batrSessions.filter(r => handOf(r) === bcfg.hand);
@@ -855,7 +909,8 @@ function renderBatrSet(){
   const ts = batrThumbs(), sel = $('bThumb'); sel.replaceChildren(...ts.map(m => el('option', {value:String(m)}, noteKo(m) + ' (' + batrKeys(m).map(shortKo).join(' ') + ')'))); sel.value = String(batrThumb());
   const fm = $('bFk'), ks = curKeys(), notes = []; for (let m = cfg.lo; m <= hi(); m++) notes.push(m);
   fm.replaceChildren(...[1,2,3,4,5].map(d => { const se = el('select', {'data-d':String(d)}, ...notes.map(m => el('option', {value:String(m)}, noteKo(m)))); se.value = String(ks[d - 1]); se.addEventListener('change', () => { if (bS) return; const k = curKeys(); k[d - 1] = +se.value; bcfg.fk = k; save(); renderBatr(); }); return el('label', {class:'bfk'}, d + '번 ', se); }));
-  for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = (r.value === '1') === bcfg.sound;
+  for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = r.value === (bcfg.sound ? '1' : bcfg.voice ? 'v' : '0');
+  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
   $('bGap').value = bcfg.restGap; $('bGapOut').textContent = bcfg.restGap + '초';
   for (const d of [1,2,3,4,5]) $('bLim' + d).value = bcfg.lim[d];
   $('bFx').checked = bcfg.fx;
@@ -875,30 +930,31 @@ function renderBatrLog(){
   const byDay = {}; for (const r of vis){ const d = new Date(r.ts), k = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); byDay[k] = (byDay[k] || 0) + r.dur / 60; }
   const days = Object.keys(byDay).sort().slice(-30);
   const b1 = el('div', {class:'blk'}, el('h3', null, '날짜별 BATR 연습 시간 (분)'), el('div', {class:'chart', id:'chBDay'}));
-  const b2 = el('div', {class:'blk'}, el('h3', null, '손가락별 평균 간격 (그 손가락에 닿기까지, 소리 모드 세션)'), el('div', {class:'legend', id:'bFLeg'}), el('div', {class:'chart', id:'chBF'}));
+  const b2 = el('div', {class:'blk'}, el('h3', null, '손가락별 평균 간격 (그 손가락에 닿기까지, 소리·목소리 모드 세션)'), el('div', {class:'legend', id:'bFLeg'}), el('div', {class:'chart', id:'chBF'}));
   host.append(b1, b2);
   lineChart($('chBDay'), [{name:'분', color:'var(--accent)', values:days.map(k => Math.round(byDay[k]))}], days.map(k => k.slice(5)), '', {join:true});
-  const rsS = rs.filter(r => r.sound && Object.keys(r.fing || {}).length), lg = $('bFLeg');
+  const rsS = rs.filter(r => (r.sound || r.voice) && Object.keys(r.fing || {}).length), lg = $('bFLeg');
   const ser = [1,2,3,4,5].map(d => ({name:FINGER[FKEY[d]], color:'var(--f-' + FKEY[d] + ')', values:rsS.map(r => r.fing[d] ? r.fing[d].iki : null)})).filter(x => x.values.some(v => v != null));
   for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name)); }
   lineChart($('chBF'), ser, rsS.map(r => fmtDate(r.ts)), '소리 모드 세션을 마치면 쌓여.', {join:true});
-  const t = el('table'), hr = el('tr'); ['세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
-  for (const r of vis.slice().reverse().slice(0, 60)) t.append(el('tr', null, ...[fmtDate(r.ts), r.sound ? '소리' : '무음', r.pat, Math.round(r.dur / 60) + '분', r.sound ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound ? msd(r.pAll) : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v))));
+  const t = el('table'), hr = el('tr'); ['세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','겹침 평균±편차','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+  for (const r of vis.slice().reverse().slice(0, 60)) t.append(el('tr', null, ...[fmtDate(r.ts), r.sound ? '소리' : r.voice ? '목소리' : '무음', r.pat, Math.round(r.dur / 60) + '분', r.sound || r.voice ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound || r.voice ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound || r.voice ? msd(r.pAll) : '–', r.voice ? msd(r.oAll) : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v))));
   // 전환별(마지막 세션)
-  const last = vis.filter(r => r.sound && Object.keys(r.trans || {}).length).slice(-1)[0];
+  const last = vis.filter(r => (r.sound || r.voice) && Object.keys(r.trans || {}).length).slice(-1)[0];
   host.append(el('div', {class:'blk'}, el('h3', null, '세션 목록'), el('div', {class:'scroll'}, t)));
-  if (last){ const t2 = el('table'), h2 = el('tr'); ['전환','평균±편차','가장 빠름','기준','경고','횟수'].forEach(h => h2.append(el('th', null, h))); t2.append(h2);
-    for (const k of Object.keys(last.trans).sort()){ const x = last.trans[k], lim = last.dir && last.dir[k] != null ? last.dir[k] : last.lim[k[1]]; t2.append(el('tr', null, ...[k[0] + '→' + k[1], msd({mean:x.iki, sd:x.sd}), fmtMs(x.min), lim > 0 ? fmtMs(lim) : '끔', String(x.warn), String(x.n)].map(v => el('td', null, v)))); }
-    host.append(el('div', {class:'blk'}, el('h3', null, '전환별 간격 — 마지막 소리 모드 세션 (' + fmtDate(last.ts) + ')'), el('div', {class:'scroll'}, t2))); }
+  if (last){ const t2 = el('table'), h2 = el('tr'); ['전환','평균±편차','가장 빠름','기준','겹침 평균±편차','경고','횟수'].forEach(h => h2.append(el('th', null, h))); t2.append(h2);
+    for (const k of Object.keys(last.trans).sort()){ const x = last.trans[k], lim = last.dir && last.dir[k] != null ? last.dir[k] : last.lim[k[1]]; t2.append(el('tr', null, ...[k[0] + '→' + k[1], msd({mean:x.iki, sd:x.sd}), x.min != null ? fmtMs(x.min) : '–', lim > 0 ? fmtMs(lim) : '끔', x.ov != null ? msd({mean:x.ov, sd:x.osd}) : '–', String(x.warn), String(x.n)].map(v => el('td', null, v)))); }
+    host.append(el('div', {class:'blk'}, el('h3', null, '전환별 간격 — 마지막 ' + (last.voice ? '목소리' : '소리') + ' 모드 세션 (' + fmtDate(last.ts) + ')'), el('div', {class:'scroll'}, t2))); }
 }
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
-  $('bAbort').addEventListener('click', batrAbort);
+  $('bAbort').addEventListener('click', batrAbort); $('bUndo').addEventListener('click', vUndo);
+  $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
   $('bHand').addEventListener('change', () => { if (bS){ $('bHand').value = bcfg.hand; return; } batrHand($('bHand').value); });
   $('bPat').addEventListener('change', () => { if (bS) return; bcfg.pat = $('bPat').value; renderBatrSet(); save(); renderBatr(); });
   $('bCustom').addEventListener('change', () => { const v = $('bCustom').value.replace(/[^1-5]/g, ''); if (v.length >= 2){ bcfg.custom = v.slice(0, 40); save(); } $('bCustom').value = bcfg.custom; renderBatr(); });
   $('bThumb').addEventListener('change', () => { if (bS) return; bcfg.thumb = +$('bThumb').value; bcfg.fk = null; save(); renderBatrSet(); renderBatr(); });   // 손 자리를 고르면 손가락별 건반을 그 자리로 다시 채운다
-  for (const r of document.querySelectorAll('input[name=bsound]')) r.addEventListener('change', () => { if (bS) return; bcfg.sound = r.value === '1'; save(); renderBatr(); });
+  for (const r of document.querySelectorAll('input[name=bsound]')) r.addEventListener('change', () => { if (bS) return; bcfg.sound = r.value === '1'; bcfg.voice = r.value === 'v'; renderBatrSet(); save(); renderBatr(); });
   $('bGap').addEventListener('input', () => { bcfg.restGap = +$('bGap').value; $('bGapOut').textContent = bcfg.restGap + '초'; saveCfgSoon(); });
   for (const d of [1,2,3,4,5]) $('bLim' + d).addEventListener('change', () => { bcfg.lim[d] = Math.max(0, +$('bLim' + d).value || 0); save(); renderBatrSet(); });
   $('bFx').addEventListener('change', () => { bcfg.fx = $('bFx').checked; save(); if (bcfg.fx) bfx.start(); });
@@ -1030,11 +1086,11 @@ async function startMic(){
       const code = 'class Tap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("tap",Tap);';
       await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type:'application/javascript'})));
       node = new AudioWorkletNode(ctx, 'tap', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
-      node.port.onmessage = e => { if (det) det.feed(e.data); };
+      node.port.onmessage = e => { if (det) det.feed(e.data); if (vTap) vTap(e.data); };
       engine = '별도 스레드';
     }catch(e){
       node = ctx.createScriptProcessor(2048, 1, 1);
-      node.onaudioprocess = e => { if (det) det.feed(e.inputBuffer.getChannelData(0)); };
+      node.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); if (det) det.feed(d); if (vTap) vTap(d); };
       engine = '기본 방식';
     }
     srcNode.connect(node); node.connect(mute);
