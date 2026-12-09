@@ -681,7 +681,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 21;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 22;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -894,8 +894,11 @@ function renderBatr(){
   const pat = batrPat(), keys = bS ? bS.keys : curKeys(), pos = bS ? bS.pos % pat.length : -1;
   const items = pat.map(f => sharpN(keys[f - 1], f));
   $('bPatName').textContent = (bcfg.pat === 'p1' ? '1단계 ' : bcfg.pat === 'p2' ? '2단계 ' : '직접 ') + pat.join('-') + ' · 건반 ' + keys.map((m, i) => (i + 1) + '=' + shortKo(m)).join(' ') + ' · ' + (bcfg.sound ? '소리 모드' : bcfg.voice ? '목소리 모드' : '무음 모드');
-  fillSeq($('bSeq'), items, pos < 0 ? 0 : pos, pos);
-  drawStaff($('bStaff'), {ksig:0, measures:[{items, done:pos < 0 ? 0 : pos, cur:pos}]});
+  /* 목소리 모드(v0.22): 색은 '지금 누르고 있는 음'에. 다음 음을 누른 뒤 앞 음을 뗄 때까지는 두 음을 같이 칠한다 — 시(누름) → 도 누름: 시·도 → 시 뗌: 도 → 레 누름: 도·레 → … */
+  let hl = pos, dn = pos < 0 ? 0 : pos;
+  if (bS && bS.voice && bS.pos > 0){ const L = pat.length, h = (bS.pos - 1) % L, r = (bS.pos - 2 + L) % L; hl = bS.vExp === 'r' ? [r, h] : h; dn = bS.vExp === 'r' && r < h ? r : h; }
+  fillSeq($('bSeq'), items, dn, hl);
+  drawStaff($('bStaff'), {ksig:0, measures:[{items, done:dn, cur:hl}]});
   const play = !!bS, cur = bS ? pat[pos] : null, prev = bS ? bS.lastF : null;
   $('bNext').textContent = !bS ? '레가토로: 다음 손가락을 누른 뒤 앞 손가락을 떼. 손가락은 들어 올리지 말고, 증상·충동이 없는 속도로만.'
     : (prev && cur && prev !== cur ? (batrLim(prev, cur) > 0 ? prev + '→' + cur + ' 기준: ' + fmtMs(batrLim(prev, cur)) + '보다 천천히 (' + fmtMs(batrLim(prev, cur) * B_TOL) + ' 아래면 경고)' : prev + '→' + cur + ' · 증상·충동 없는 속도로') : cur + '번부터, 편한 속도로');
@@ -1507,7 +1510,7 @@ function drawStaff(host, opt){
   ms.forEach((mz, mi) => {
     mz.items.forEach((it, i) => {
       if (flags[mi][i]) x += pad;
-      const cx = x + dx / 2, cy = yOf(it.st), isCur = i === mz.cur, op = mz.dim ? 0.5 : i < mz.done ? 0.3 : 1, col = isCur ? 'var(--f' + it.f + ')' : ink;
+      const cx = x + dx / 2, cy = yOf(it.st), isCur = Array.isArray(mz.cur) ? mz.cur.includes(i) : i === mz.cur, op = mz.dim ? 0.5 : i < mz.done ? 0.3 : 1, col = isCur ? 'var(--f' + it.f + ')' : ink;
       if (isCur){ const r = svg('rect', {x:(x + 2 - (flags[mi][i] ? pad : 0)).toFixed(1), y:2, width:(dx - 4 + (flags[mi][i] ? pad : 0)).toFixed(1), height:STAFF_H - 4, rx:7}); r.style.fill = 'var(--f' + it.f + ')'; r.style.opacity = 0.14; s.append(r); curX = cx; curSt = it.st; }
       for (let l = bot - 2; l >= it.st; l -= 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));              // 아래 덧줄
       for (let l = bot + 10; l <= it.st; l += 2) s.append(svg('line', {class:'sl', x1:cx - 10, x2:cx + 10, y1:yOf(l), y2:yOf(l)}));           // 위 덧줄
@@ -1768,7 +1771,7 @@ function blockOf(task, p){ let b = 0; while (b < task.cuts.length - 2 && p >= ta
 const shortKo = m => NOTE_KO[((m % 12) + 12) % 12];
 function fillSeq(host, items, done, cur){
   host.replaceChildren();
-  items.forEach((x, i) => host.append(el('span', {class:'d f' + x.f + (i < done ? ' done' : '') + (i === cur ? ' cur' : '')}, String(x.f), el('small', null, shortKo(x.m)))));
+  items.forEach((x, i) => host.append(el('span', {class:'d f' + x.f + (i < done ? ' done' : '') + ((Array.isArray(cur) ? cur.includes(i) : i === cur) ? ' cur' : '')}, String(x.f), el('small', null, shortKo(x.m)))));
 }
 function renderHeard(){ $('heard').textContent = heardText; }
 function renderGauges(){
