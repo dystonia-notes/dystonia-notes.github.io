@@ -324,8 +324,6 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="row"><label for="bThumb">손 자리 (고르면 아래 건반을 흰 건반 다섯 개로 채움)</label><div class="ctl"><select id="bThumb"></select></div></div>
       <div class="row"><label>손가락별 건반 (1~5번이 누를 건반을 직접)</label><div class="checks" id="bFk"></div></div>
       <div class="row"><label>방식</label><div class="seg" role="radiogroup" aria-label="BATR 방식"><label><input type="radio" name="bsound" value="1"><span>소리 모드</span></label><label><input type="radio" name="bsound" value="0"><span>무음 모드</span></label><label><input type="radio" name="bsound" value="v"><span>목소리 모드</span></label></div></div>
-      <div class="row" id="bFRow" hidden><label for="bRefr">한 타건으로 볼 시간 — 음을 받은 뒤 이 시간 안에 들리는 소리는 모두 같은 타건의 울림으로 보고 넘김 (세게 쳐서 한 번에 여러 음이 잡히면 늘려)</label><div class="ctl"><input type="range" id="bRefr" min="200" max="2000" step="100"><output id="bRefrOut"></output></div></div>
-      <div class="row" id="bRRow" hidden><label for="bRise"><input type="checkbox" id="bRiseOn"> 음량으로도 받기 — 무슨 음인지 상관없이, 지금 울리는 소리보다 이만큼 커지는 새 타건이면 다음 음으로 (작게 칠 때 인식 오류 줄이기. 잡음이 음으로 잡히면 올려)</label><div class="ctl"><input type="range" id="bRise" min="1" max="15" step="1"><output id="bRiseOut"></output></div></div>
       <div class="row" id="bVRow" hidden><label for="bVSens">목소리 민감도 (조용할 때보다 이만큼 커지면 말한 걸로 봐 — 잡음이 잡히면 올리고, 말이 안 잡히면 내려)</label><div class="ctl"><input type="range" id="bVSens" min="6" max="30" step="1"><output id="bVSensOut"></output></div></div>
       <p class="note">목소리 모드: 소리가 안 날 만큼 느리게 칠 때. 건반을 다 누른 순간 「도」, 앞 손가락을 다 뗀 순간 「릴리즈」처럼 짧게 말해 줘. 말은 아무거나 괜찮아 — 목소리가 시작된 순간만 재. 순서: 첫 음 누름 → 다음 음 누름 → 앞 음 뗌 → …</p>
       <p class="note">소리 모드는 마이크로 음을 잡아 손가락 사이 간격을 재고, 기준보다 빠르면 경고해. 소리가 안 날 만큼 느리게 칠 때는 무음 모드 — 세션 시간만 재.</p>
@@ -683,7 +681,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 25;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 26;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -821,20 +819,20 @@ function batrEvent(ev){
   const pat = batrPat(), keys = bS.keys, f = pat[bS.pos % pat.length], m = keys[f - 1], ei = m - cfg.lo, sims = simsOf(ev.feat);
   let best = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
   const se = sims[ei] || 0, jn = judgeNew(featLfs(ev.feat), tlfs, ei, bS.lastM != null ? [bS.lastM - cfg.lo] : []);
-  let ok = (best === ei && se >= 0.4) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.45), leg = 0;
-  /* v0.25: 세게 치면 한 타건에서 소리 시작이 여러 번 잡힌다. 음을 받은 뒤 refr(기본 0.6초) 안에 들어온 건 전부 같은 타건으로 보고 넘긴다 — BATR은 몇 초 간격이라 안전 */
-  const echo = bS.lastT != null && ev.t * 1000 - bS.lastT < bcfg.refr;
+  /* v0.26: 음 판정을 느슨하게 — '애매함'도 기대한 음과 어느 정도(0.3) 닮았으면 받는다 */
+  let ok = (best === ei && se >= 0.4) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.3), leg = 0;
+  const echo = bS.lastM === m && bS.lastT != null && ev.t * 1000 - bS.lastT < 250;
   /* 레가토(v0.23): 앞 음이 아직 울리는 중이라 새 음이 앞 음에 묻히기 쉽다. 앞 음(과 그 옥타브)을 빼고 가장 닮은 건반이
      기대한 쪽(앞 음보다 높이/낮이)에 있고 기대한 건반과 가까우면(4반음 안) 다음 음으로 받는다 — 순서가 정해진 BATR이라 가능한 너그러움 */
   const held = bS.lastM;
   if (!ok && !echo && held != null && held !== m && !ev.weak){
-    let b2 = -1; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k === held || Math.abs(k - held) === 12) continue; if (b2 < 0 || sims[i] > sims[b2]) b2 = i; }
-    const bm = cfg.lo + b2, dir = Math.sign(m - held);
-    if (b2 >= 0 && se >= 0.25 && (bm === m || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
+    const rk = []; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k === held || Math.abs(k - held) === 12) continue; rk.push(i); }
+    rk.sort((a, b) => sims[b] - sims[a]);
+    const b2 = rk.length ? rk[0] : -1, bm = cfg.lo + b2, dir = Math.sign(m - held);
+    // v0.26: 앞 음을 뺀 순위에서 기대한 음이 3위 안이면 받는다(더 느슨하게). 또는 1위가 기대한 쪽 4반음 안
+    if (b2 >= 0 && se >= 0.25 && (rk.slice(0, 3).includes(ei) || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
   }
-  /* 음량으로 받기(v0.24): 무슨 음인지 따지지 않고, 지금 울리는 소리보다 riseDb 넘게 커지는 새 타건이면 다음 음으로 본다.
-     작게 칠 때 음 판정이 흔들려서. 한 타건이 두 번 잡히지 않게 앞 음을 받은 뒤 0.2초 안의 것은 넘긴다 */
-  if (!ok && !echo && bcfg.riseOn && ev.rise >= bcfg.riseDb){ ok = true; leg = 2; }
+  /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
   bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1));
   if (!ok || echo){ if (!ev.weak) bHeard = '다른 소리로 들렸어(' + noteKo(cfg.lo + best) + ') — 무시'; renderBatrHeard(); return; }
   batrAdvance(f, m, ev.t * 1000);
@@ -938,7 +936,7 @@ function renderBatrSet(){
   const fm = $('bFk'), ks = curKeys(), notes = []; for (let m = cfg.lo; m <= hi(); m++) notes.push(m);
   fm.replaceChildren(...[1,2,3,4,5].map(d => { const se = el('select', {'data-d':String(d)}, ...notes.map(m => el('option', {value:String(m)}, noteKo(m)))); se.value = String(ks[d - 1]); se.addEventListener('change', () => { if (bS) return; const k = curKeys(); k[d - 1] = +se.value; bcfg.fk = k; save(); renderBatr(); }); return el('label', {class:'bfk'}, d + '번 ', se); }));
   for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = r.value === (bcfg.sound ? '1' : bcfg.voice ? 'v' : '0');
-  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bRRow').hidden = !bcfg.sound; $('bFRow').hidden = !bcfg.sound; $('bRefr').value = bcfg.refr; $('bRefrOut').textContent = (bcfg.refr / 1000).toFixed(1) + '초'; $('bRiseOn').checked = bcfg.riseOn; $('bRise').value = bcfg.riseDb; $('bRiseOut').textContent = bcfg.riseDb + 'dB'; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
+  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
   $('bGap').value = bcfg.restGap; $('bGapOut').textContent = bcfg.restGap + '초';
   for (const d of [1,2,3,4,5]) $('bLim' + d).value = bcfg.lim[d];
   $('bFx').checked = bcfg.fx;
@@ -977,9 +975,7 @@ function renderBatrLog(){
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
   $('bAbort').addEventListener('click', batrAbort);
-  $('bRefr').addEventListener('input', () => { bcfg.refr = +$('bRefr').value; $('bRefrOut').textContent = (bcfg.refr / 1000).toFixed(1) + '초'; saveCfgSoon(); });
-  $('bRiseOn').addEventListener('change', () => { bcfg.riseOn = $('bRiseOn').checked; save(); });
-  $('bRise').addEventListener('input', () => { bcfg.riseDb = +$('bRise').value; $('bRiseOut').textContent = bcfg.riseDb + 'dB'; saveCfgSoon(); }); $('bUndo').addEventListener('click', vUndo);
+  $('bUndo').addEventListener('click', vUndo);
   $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
   $('bHand').addEventListener('change', () => { if (bS){ $('bHand').value = bcfg.hand; return; } batrHand($('bHand').value); });
   $('bPat').addEventListener('change', () => { if (bS) return; bcfg.pat = $('bPat').value; renderBatrSet(); save(); renderBatr(); });
