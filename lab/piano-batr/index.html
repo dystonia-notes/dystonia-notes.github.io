@@ -681,7 +681,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 26;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 27;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -818,9 +818,12 @@ function batrEvent(ev){
   if (!bS || !bS.sound) return;
   const pat = batrPat(), keys = bS.keys, f = pat[bS.pos % pat.length], m = keys[f - 1], ei = m - cfg.lo, sims = simsOf(ev.feat);
   let best = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
-  const se = sims[ei] || 0, jn = judgeNew(featLfs(ev.feat), tlfs, ei, bS.lastM != null ? [bS.lastM - cfg.lo] : []);
-  /* v0.26: 음 판정을 느슨하게 — '애매함'도 기대한 음과 어느 정도(0.3) 닮았으면 받는다 */
-  let ok = (best === ei && se >= 0.4) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.3), leg = 0;
+  const lfs = featLfs(ev.feat), se = sims[ei] || 0, jn = judgeNew(lfs, tlfs, ei, bS.lastM != null ? [bS.lastM - cfg.lo] : []);
+  /* v0.27: 느슨한 판정에는 '도드라짐' 조건을 붙인다. 부딪히는 소리·목소리는 여러 건반과 고르게 조금씩 닮아서,
+     기대한 음의 닮음이 나머지 건반들의 가운데값보다 0.15 넘게 높아야(=그 음만 도드라져야) 받는다. '약한' 소리는 느슨한 판정에서 뺀다 */
+  const others = []; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k !== bS.lastM && (bS.lastM == null || Math.abs(k - bS.lastM) !== 12)) others.push(sims[i]); }
+  others.sort((a, b) => a - b); const med = others.length ? others[Math.floor(others.length / 2)] : 0, stand = se - med >= 0.15;
+  let ok = (best === ei && se >= 0.4 && stand) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.3 && stand && !ev.weak), leg = 0;
   const echo = bS.lastM === m && bS.lastT != null && ev.t * 1000 - bS.lastT < 250;
   /* 레가토(v0.23): 앞 음이 아직 울리는 중이라 새 음이 앞 음에 묻히기 쉽다. 앞 음(과 그 옥타브)을 빼고 가장 닮은 건반이
      기대한 쪽(앞 음보다 높이/낮이)에 있고 기대한 건반과 가까우면(4반음 안) 다음 음으로 받는다 — 순서가 정해진 BATR이라 가능한 너그러움 */
@@ -830,10 +833,10 @@ function batrEvent(ev){
     rk.sort((a, b) => sims[b] - sims[a]);
     const b2 = rk.length ? rk[0] : -1, bm = cfg.lo + b2, dir = Math.sign(m - held);
     // v0.26: 앞 음을 뺀 순위에서 기대한 음이 3위 안이면 받는다(더 느슨하게). 또는 1위가 기대한 쪽 4반음 안
-    if (b2 >= 0 && se >= 0.25 && (rk.slice(0, 3).includes(ei) || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
+    if (b2 >= 0 && se >= 0.25 && stand && (rk.slice(0, 3).includes(ei) || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
   }
   /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
-  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1));
+  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs));   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
   if (!ok || echo){ if (!ev.weak) bHeard = '다른 소리로 들렸어(' + noteKo(cfg.lo + best) + ') — 무시'; renderBatrHeard(); return; }
   batrAdvance(f, m, ev.t * 1000);
 }
@@ -876,7 +879,7 @@ function batrEnd(){
   for (const k of Object.keys(bS.fing)){ const x = bS.fing[k]; fing[k] = {n:x.n, iki:Math.round(x.sum / x.n), sd:bSd(x.n, x.sum, x.sq)}; }
   const rec = {id:bS.id, ts:bS.t0, v:APP_V, hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, voice:!!bS.voice, oAll:bS.voice ? {mean:on ? Math.round(os / on) : null, sd:bSd(on, os, oq)} : undefined, hold:bS.voice ? hold : undefined, pat:bS.pat, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
     full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, lim:JSON.parse(JSON.stringify(bcfg.lim)), dir:JSON.parse(JSON.stringify(bcfg.dir))};
-  if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, hand:rec.hand, sound:rec.sound, voice:rec.voice, pat:rec.pat, keys:rec.keys, ev:bS.ev,
+  if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, lfsTpl:bS.sound ? (() => { const o = {}; for (let i = 0; i < tlfs.length; i++) if (tlfs[i]) o[cfg.lo + i] = tlfs[i].map(vecPack); return o; })() : undefined, lfsGrid:{lo:LFS_LO, hi:LFS_HI, perSemitone:LFS_R}, hand:rec.hand, sound:rec.sound, voice:rec.voice, pat:rec.pat, keys:rec.keys, ev:bS.ev,
     fmt:'n 끝의 두 값=[받은 방식(0 음 판정, 1 레가토 규칙, 2 음량 증가), 음량 증가 dB] · v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
   vTap = null; bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
   renderBatr(); renderBatrLog();
