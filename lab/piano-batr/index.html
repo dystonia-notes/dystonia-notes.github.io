@@ -324,6 +324,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="row"><label for="bThumb">손 자리 (고르면 아래 건반을 흰 건반 다섯 개로 채움)</label><div class="ctl"><select id="bThumb"></select></div></div>
       <div class="row"><label>손가락별 건반 (1~5번이 누를 건반을 직접)</label><div class="checks" id="bFk"></div></div>
       <div class="row"><label>방식</label><div class="seg" role="radiogroup" aria-label="BATR 방식"><label><input type="radio" name="bsound" value="1"><span>소리 모드</span></label><label><input type="radio" name="bsound" value="0"><span>무음 모드</span></label><label><input type="radio" name="bsound" value="v"><span>목소리 모드</span></label></div></div>
+      <div class="row" id="bNRow" hidden><label for="bNf"><input type="checkbox" id="bNf"> 잡음 거르기 — 부딪히는 소리(짧게 '탁')와 목소리(천천히 커지거나 출렁임)를 음 판정 전에 버림. 비교해 보려면 끄고 쳐 봐</label></div>
       <div class="row" id="bVRow" hidden><label for="bVSens">목소리 민감도 (조용할 때보다 이만큼 커지면 말한 걸로 봐 — 잡음이 잡히면 올리고, 말이 안 잡히면 내려)</label><div class="ctl"><input type="range" id="bVSens" min="6" max="30" step="1"><output id="bVSensOut"></output></div></div>
       <p class="note">목소리 모드: 소리가 안 날 만큼 느리게 칠 때. 건반을 다 누른 순간 「도」, 앞 손가락을 다 뗀 순간 「릴리즈」처럼 짧게 말해 줘. 말은 아무거나 괜찮아 — 목소리가 시작된 순간만 재. 순서: 첫 음 누름 → 다음 음 누름 → 앞 음 뗌 → …</p>
       <p class="note">소리 모드는 마이크로 음을 잡아 손가락 사이 간격을 재고, 기준보다 빠르면 경고해. 소리가 안 날 만큼 느리게 칠 때는 무음 모드 — 세션 시간만 재.</p>
@@ -600,6 +601,8 @@ function NoteDetector(fs, onNote){
     }
   };
   this.samples = () => n; this.fs = fs;
+  // v0.28: 최근 0.6초의 프레임별 음량(5ms 간격) — BATR 잡음 거르기가 소리 시작 뒤 울림을 보려고
+  this.levels = (a, b) => { const out = []; for (let i = 0; i < ends.length; i++) if (ends[i] >= a && ends[i] <= b) out.push([ends[i], lvl[i]]); return out; };
 }
 /* 세팅한 건반 소리와의 비교 */
 function featSim(a, b){ let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
@@ -681,7 +684,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 27;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 28;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -694,14 +697,14 @@ const $ = id => document.getElementById(id);
    · 소리 모드: 마이크로 음을 잡아 간격을 잰다. 무음 모드: 소리가 안 날 만큼 느릴 때 — 시간만 잰다
    기록은 훈련 기록과 따로(batrSessions). 원자료도 따로 남긴다 */
 const BATR_PATS = {p1:'123454321', p2:'13243534231'};
-const BATR_DEF = {pat:'p1', custom:'12345', thumb:0, sound:true, restGap:10, lim:{1:0, 2:0, 3:0, 4:0, 5:0}, dir:{}, fx:true, viewFrom:0, hand:'R', alt:null, voice:false, vSens:8, vv:21, riseOn:true, riseDb:3, refr:600};   // v0.18: 속도 기준은 처음엔 꺼 둠(0) — 기록을 보고 정한다
+const BATR_DEF = {pat:'p1', custom:'12345', thumb:0, sound:true, restGap:10, lim:{1:0, 2:0, 3:0, 4:0, 5:0}, dir:{}, fx:true, viewFrom:0, hand:'R', alt:null, voice:false, vSens:8, vv:21, riseOn:true, riseDb:3, refr:600, nf:true};   // v0.18: 속도 기준은 처음엔 꺼 둠(0) — 기록을 보고 정한다
 let bcfg = JSON.parse(JSON.stringify(BATR_DEF)), batrSessions = [];
 let bS = null, bTick = null, bWarn = '', bHeard = '', bWarnAt = 0;
 function batrAdopt(c){
   if (!c || typeof c !== 'object') return;
   if (['p1','p2','custom'].includes(c.pat)) bcfg.pat = c.pat;
   if (typeof c.custom === 'string' && /^[1-5]{2,40}$/.test(c.custom)) bcfg.custom = c.custom;
-  bcfg.thumb = num(c.thumb, 0); bcfg.fk = Array.isArray(c.fk) && c.fk.length === 5 && c.fk.every(Number.isInteger) ? c.fk.slice() : null; bcfg.sound = c.sound !== false; bcfg.voice = c.voice === true && !bcfg.sound; bcfg.vSens = Math.min(30, Math.max(3, num(c.vSens, 8))); if (c.vSens === 14 && (c.vv || 0) < 21) bcfg.vSens = 8; bcfg.vv = 21; bcfg.riseOn = c.riseOn !== false; bcfg.riseDb = Math.min(20, Math.max(1, num(c.riseDb, 3))); bcfg.refr = Math.min(3000, Math.max(100, num(c.refr, 600)));   // v0.21: 기본 민감도 14→8dB bcfg.restGap = Math.min(120, Math.max(3, num(c.restGap, 10))); bcfg.fx = c.fx !== false; bcfg.viewFrom = Math.max(0, num(c.viewFrom, 0));
+  bcfg.thumb = num(c.thumb, 0); bcfg.fk = Array.isArray(c.fk) && c.fk.length === 5 && c.fk.every(Number.isInteger) ? c.fk.slice() : null; bcfg.sound = c.sound !== false; bcfg.voice = c.voice === true && !bcfg.sound; bcfg.vSens = Math.min(30, Math.max(3, num(c.vSens, 8))); if (c.vSens === 14 && (c.vv || 0) < 21) bcfg.vSens = 8; bcfg.vv = 21; bcfg.nf = c.nf !== false; bcfg.riseOn = c.riseOn !== false; bcfg.riseDb = Math.min(20, Math.max(1, num(c.riseDb, 3))); bcfg.refr = Math.min(3000, Math.max(100, num(c.refr, 600)));   // v0.21: 기본 민감도 14→8dB bcfg.restGap = Math.min(120, Math.max(3, num(c.restGap, 10))); bcfg.fx = c.fx !== false; bcfg.viewFrom = Math.max(0, num(c.viewFrom, 0));
   if (c.lim) for (const d of [1,2,3,4,5]) bcfg.lim[d] = Math.min(600000, Math.max(0, num(c.lim[d], bcfg.lim[d])));
   if ([1,2,3,4,5].every(d => bcfg.lim[d] === (d >= 4 ? 1500 : 1000))) for (const d of [1,2,3,4,5]) bcfg.lim[d] = 0;   // v0.16의 임시 기본값 그대로면 끈다
   bcfg.dir = {}; if (c.dir && typeof c.dir === 'object') for (const k of Object.keys(c.dir)) if (/^[1-5]{2}$/.test(k) && k[0] !== k[1]) bcfg.dir[k] = Math.min(600000, Math.max(0, num(c.dir[k], 0)));
@@ -737,7 +740,7 @@ function curKeys(){ const fk = bcfg.fk; if (Array.isArray(fk) && fk.length === 5
 function batrThumb(){ const ts = batrThumbs(); if (ts.includes(bcfg.thumb)) return bcfg.thumb; const bs = ts.filter(m => m % 12 === (bcfg.hand === 'L' ? 5 : 11)); return bs.length ? bs[bs.length - 1] : ts[ts.length - 1]; }
 const batrLim = (a, b) => b == null ? 0 : (bcfg.dir[a + '' + b] != null ? bcfg.dir[a + '' + b] : bcfg.lim[b]);
 const fmtMin = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + pad2(s % 60); };
-function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, warn:0, B:[], C:[], improve:false, ev:[], sound:bcfg.sound, voice:!bcfg.sound && bcfg.voice, vExp:'p', pressT:{}, hist:[], ov:{}, hold:{}, pat:batrPat().join(''), thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
+function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, warn:0, B:[], C:[], improve:false, ev:[], pend:[], nf:bcfg.nf, sound:bcfg.sound, voice:!bcfg.sound && bcfg.voice, vExp:'p', pressT:{}, hist:[], ov:{}, hold:{}, pat:batrPat().join(''), thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
 async function batrStart(){
   if (!bcfg.sound && bcfg.voice){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 마이크 권한을 확인해 줘.'; renderBatr(); return; } }
   if (bcfg.sound){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 무음 모드로 하거나 마이크 권한을 확인해 줘.'; renderBatr(); return; }
@@ -814,7 +817,40 @@ function vEvent(tms, db){
 /* 되돌리기: 잡음이나 헛말을 잡았을 때 마지막 한 번을 없던 일로 */
 function vUndo(){ if (!bS || !bS.voice || !bS.hist.length) return; Object.assign(bS, bS.hist.pop()); bLog('u', Date.now() - bS.t0); bHeard = '마지막 하나를 되돌렸어'; renderBatr(); }
 /* 소리 모드: 기대한 건반이 들리면 다음으로. 아주 여린 소리도 받는다(기대한 건반과 닮았을 때). 틀린 건반·잡음은 무시만 */
+/* ───────── 잡음 거르기(v0.28) ─────────
+   음 판정 앞에서 피아노 소리가 아닌 것을 먼저 거른다. 소리 시작 뒤 0.16초까지 기다렸다가 5ms 간격 음량으로 본다.
+   · 부딪힘: 짧게 '탁' — 꼭대기에서 0.12~0.15초 사이 평균까지 12dB 넘게 떨어지고, 시작 전 음량보다 3dB도 안 높게 끝난다
+   · 목소리: 천천히 커진다(꼭대기가 시작 뒤 60ms보다 늦게) 또는 줄다가 다시 5dB 넘게 커진다(출렁임)
+   피아노는 치는 순간 바로 꼭대기에 닿고 그 뒤로는 줄어들기만 한다. 기록 시각은 소리 시작 그대로라 간격 측정에는 영향이 없다 */
 function batrEvent(ev){
+  if (!bS || !bS.sound) return;
+  if (bS.nf && det && det.levels){ bS.pend.push({ev, s0:Math.round(ev.t * det.fs)}); return; }
+  batrJudge(ev, null);
+}
+function nfLook(s0){
+  const fs = det.fs, L = det.levels(s0 - 0.03 * fs, s0 + 0.16 * fs), at = e => (e - s0) / fs * 1000;
+  const pre = L.filter(x => at(x[0]) >= -25 && at(x[0]) <= -5).map(x => x[1]), post = L.filter(x => at(x[0]) >= 0 && at(x[0]) <= 150);
+  if (!post.length) return null;
+  const preDb = pre.length ? pre.reduce((a, b) => a + b, 0) / pre.length : -120;
+  let pk = 0; for (let i = 1; i < post.length; i++) if (post[i][1] > post[pk][1]) pk = i;
+  const Lp = post[pk][1], tPk = at(post[pk][0]), tail = post.filter(x => at(x[0]) >= 120).map(x => x[1]), Ls = tail.length ? tail.reduce((a, b) => a + b, 0) / tail.length : post[post.length - 1][1];
+  let lo = Lp, regrow = 0; for (let i = pk + 1; i < post.length; i++){ lo = Math.min(lo, post[i][1]); regrow = Math.max(regrow, post[i][1] - lo); }
+  const drop = Lp - Ls, knock = drop >= 12 && Ls - preDb < 3, voice = tPk > 60 || regrow >= 5;
+  return {knock, voice, drop:+drop.toFixed(1), tPk:Math.round(tPk), regrow:+regrow.toFixed(1), lift:+(Ls - preDb).toFixed(1)};
+}
+function batrPendTick(){
+  if (!bS || !det) return;
+  while (bS.pend.length && det.samples() >= bS.pend[0].s0 + 0.16 * det.fs){
+    const p = bS.pend.shift(), nf = nfLook(p.s0);
+    if (nf && (nf.knock || nf.voice)){
+      bLog('x', Date.now() - bS.t0, +p.ev.t.toFixed(3), nf.knock ? 'k' : 'v', nf.drop, nf.tPk, nf.regrow, nf.lift);
+      if (!p.ev.weak){ bHeard = (nf.knock ? '부딪히는 소리' : '목소리') + '로 보고 넘겼어'; renderBatrHeard(); }
+      continue;
+    }
+    batrJudge(p.ev, nf);
+  }
+}
+function batrJudge(ev, nf){
   if (!bS || !bS.sound) return;
   const pat = batrPat(), keys = bS.keys, f = pat[bS.pos % pat.length], m = keys[f - 1], ei = m - cfg.lo, sims = simsOf(ev.feat);
   let best = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
@@ -836,7 +872,7 @@ function batrEvent(ev){
     if (b2 >= 0 && se >= 0.25 && stand && (rk.slice(0, 3).includes(ei) || (Math.sign(bm - held) === dir && Math.abs(bm - m) <= 4))){ ok = true; leg = 1; }
   }
   /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
-  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs));   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
+  bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs), nf ? [nf.drop, nf.tPk, nf.regrow, nf.lift] : null);   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
   if (!ok || echo){ if (!ev.weak) bHeard = '다른 소리로 들렸어(' + noteKo(cfg.lo + best) + ') — 무시'; renderBatrHeard(); return; }
   batrAdvance(f, m, ev.t * 1000);
 }
@@ -880,7 +916,7 @@ function batrEnd(){
   const rec = {id:bS.id, ts:bS.t0, v:APP_V, hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, voice:!!bS.voice, oAll:bS.voice ? {mean:on ? Math.round(os / on) : null, sd:bSd(on, os, oq)} : undefined, hold:bS.voice ? hold : undefined, pat:bS.pat, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
     full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, lim:JSON.parse(JSON.stringify(bcfg.lim)), dir:JSON.parse(JSON.stringify(bcfg.dir))};
   if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', id:rec.id, ts:rec.ts, v:APP_V, lfsTpl:bS.sound ? (() => { const o = {}; for (let i = 0; i < tlfs.length; i++) if (tlfs[i]) o[cfg.lo + i] = tlfs[i].map(vecPack); return o; })() : undefined, lfsGrid:{lo:LFS_LO, hi:LFS_HI, perSemitone:LFS_R}, hand:rec.hand, sound:rec.sound, voice:rec.voice, pat:rec.pat, keys:rec.keys, ev:bS.ev,
-    fmt:'n 끝의 두 값=[받은 방식(0 음 판정, 1 레가토 규칙, 2 음량 증가), 음량 증가 dB] · v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
+    fmt:'x=[x, 세션ms, 소리시각s, k부딪힘/v목소리, 꼭대기→끝 하락dB, 꼭대기 시각ms, 다시 커짐dB, 시작 전보다 남은 dB] 잡음으로 거른 것 · n 끝=[…, 가운데값, 소리 모양, 거르기 수치] · n 끝의 두 값=[받은 방식(0 음 판정, 1 레가토 규칙, 2 음량 증가), 음량 증가 dB] · v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
   vTap = null; bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
   renderBatr(); renderBatrLog();
   if (dur >= 60) batrAsk(rec);
@@ -939,7 +975,7 @@ function renderBatrSet(){
   const fm = $('bFk'), ks = curKeys(), notes = []; for (let m = cfg.lo; m <= hi(); m++) notes.push(m);
   fm.replaceChildren(...[1,2,3,4,5].map(d => { const se = el('select', {'data-d':String(d)}, ...notes.map(m => el('option', {value:String(m)}, noteKo(m)))); se.value = String(ks[d - 1]); se.addEventListener('change', () => { if (bS) return; const k = curKeys(); k[d - 1] = +se.value; bcfg.fk = k; save(); renderBatr(); }); return el('label', {class:'bfk'}, d + '번 ', se); }));
   for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = r.value === (bcfg.sound ? '1' : bcfg.voice ? 'v' : '0');
-  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
+  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bNRow').hidden = !bcfg.sound; $('bNf').checked = bcfg.nf; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
   $('bGap').value = bcfg.restGap; $('bGapOut').textContent = bcfg.restGap + '초';
   for (const d of [1,2,3,4,5]) $('bLim' + d).value = bcfg.lim[d];
   $('bFx').checked = bcfg.fx;
@@ -978,6 +1014,7 @@ function renderBatrLog(){
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
   $('bAbort').addEventListener('click', batrAbort);
+  $('bNf').addEventListener('change', () => { if (bS){ $('bNf').checked = bcfg.nf; return; } bcfg.nf = $('bNf').checked; save(); });
   $('bUndo').addEventListener('click', vUndo);
   $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
   $('bHand').addEventListener('change', () => { if (bS){ $('bHand').value = bcfg.hand; return; } batrHand($('bHand').value); });
@@ -1116,11 +1153,11 @@ async function startMic(){
       const code = 'class Tap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("tap",Tap);';
       await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type:'application/javascript'})));
       node = new AudioWorkletNode(ctx, 'tap', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
-      node.port.onmessage = e => { if (det) det.feed(e.data); if (vTap) vTap(e.data); };
+      node.port.onmessage = e => { if (det) det.feed(e.data); if (vTap) vTap(e.data); if (bS && bS.pend && bS.pend.length) batrPendTick(); };
       engine = '별도 스레드';
     }catch(e){
       node = ctx.createScriptProcessor(2048, 1, 1);
-      node.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); if (det) det.feed(d); if (vTap) vTap(d); };
+      node.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); if (det) det.feed(d); if (vTap) vTap(d); if (bS && bS.pend && bS.pend.length) batrPendTick(); };
       engine = '기본 방식';
     }
     srcNode.connect(node); node.connect(mute);
