@@ -236,9 +236,49 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .dirgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:520px;margin:4px 0 10px}
 .dirgrid .h{font-size:13px;color:var(--muted);text-align:center;align-self:center}.dirgrid .x{text-align:center;color:var(--muted)}
 .dirgrid input{width:100%;box-sizing:border-box;padding:4px}
+/* 화면 분할(v0.29): 폰 화면을 반으로 나눠 다른 앱과 같이 띄울 때 — 세로 반쪽(높이 ~450)·가로 반쪽(폭 ~460)에서도 쓸 수 있게 */
+@media (max-width:560px){
+  .top{flex-wrap:wrap;row-gap:4px} .nav{flex-wrap:wrap;gap:4px}
+  .nav .btn.ghost{padding:3px 8px;min-height:32px;font-size:13px;white-space:nowrap}
+  h1{font-size:15px}
+}
+@media (orientation:portrait) and (max-height:600px){
+  .app{padding:6px 10px calc(6px + env(safe-area-inset-bottom));gap:5px}
+  .gauges{display:none} .gline{display:block} .rot{display:none}
+  .msg{font-size:13px;min-height:19px}
+  .stage{padding:7px 9px;gap:5px}
+  .seqhead{font-size:12px}
+  .seq{min-height:40px} .d{height:38px;flex-basis:34px;font-size:16px}
+  .staff{min-height:90px}
+  .kb{min-height:70px}
+  .heard{min-height:17px;font-size:12px}
+  .actions .btn{min-height:40px;font-size:14px}
+  .bclock{font-size:13px;gap:8px} .bclock b{font-size:16px}
+  .bwarn{padding:3px 8px;font-size:13px}
+}
+/* 손 화면(v0.29): 무대 옆 자리. 가로면 오른쪽(폭 28/38/48%), 세로면 아래(높이 26/34/44%) */
+.stwrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.stwrap>.stage{flex:1;min-width:0}
+.camslot{display:none}
+.stwrap[data-cam="0"]>.camslot,.stwrap[data-cam="1"]>.camslot,.stwrap[data-cam="2"]>.camslot{display:flex;flex:0 0 auto;min-height:0}
+.stwrap[data-cam="0"]>.camslot{height:26%}.stwrap[data-cam="1"]>.camslot{height:34%}.stwrap[data-cam="2"]>.camslot{height:44%}
+@media (orientation:landscape){
+  .stwrap{flex-direction:row}
+  .stwrap[data-cam]>.camslot{height:auto}
+  .stwrap[data-cam="0"]>.camslot{width:28%}.stwrap[data-cam="1"]>.camslot{width:38%}.stwrap[data-cam="2"]>.camslot{width:48%}
+}
+.camdock{position:relative;flex:1;min-width:0;min-height:0;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.camdock video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.camdock video.mirror{transform:scaleX(-1)}
+.camdock .camctl{position:absolute;right:6px;top:6px;display:flex;gap:4px;opacity:.85}
+.camdock .camctl button{min-height:30px;padding:2px 9px;font-size:12.5px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff}
+.camcheck{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 10px;background:var(--raise);font-size:13.5px}
+.camline{padding:2px 0}.camline.good{color:var(--ok,#2a8a4a)}.camline.bad{color:var(--bad,#c33)}.camline.warn{color:var(--warn,#b8860b)}
+#navCam[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 </style>
 </head>
 <body>
+<div class="camdock" id="camDock" hidden><video id="camVideo" autoplay muted playsinline></video><div class="camctl"><button class="cammir" type="button">반전</button><button class="camsize" type="button">중간</button><button class="camoff" type="button">끄기</button></div></div>
 <div class="app">
   <header class="top">
     <h1>피아노 BATR<span class="ver" id="ver"></span></h1>
@@ -248,6 +288,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <button class="btn ghost" id="navCal" type="button" aria-pressed="false">인식 설정</button>
       <button class="btn ghost" id="navSet" type="button" aria-pressed="false">과제 설정</button>
       <button class="btn ghost" id="navLog" type="button" aria-pressed="false">기록</button>
+      <button class="btn ghost" id="navCam" type="button" aria-pressed="false">손 화면</button>
     </nav>
   </header>
 
@@ -264,6 +305,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     <div class="install" id="updateBar" hidden><span id="updText"></span><button class="btn primary" id="btnUpdate" type="button">지금 업데이트</button></div>
     <div class="install" id="installBar" hidden><span>앱으로 설치하면 주소창 없이 전체 화면으로 열려.</span><button class="btn" id="btnInstall" type="button">앱으로 설치</button></div>
     <div class="prog"><i id="prog"></i></div>
+    <div class="stwrap">
     <section class="stage" id="stage" aria-label="과제">
       <div class="seqhead"><span id="seqName"></span><span id="seqBlock"></span></div>
       <div class="seqrow"><div class="seq" id="seq"></div><div class="seq next" id="seqNext"></div></div>
@@ -283,6 +325,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="heard" id="heard"></div>
       <div class="meter"><i id="lvl"></i></div>
     </section>
+    <div class="camslot" id="tCamSlot"></div>
+    </div>
     <div class="actions">
       <button class="btn sym" id="btnSym" type="button" disabled>증상 발현</button>
       <button class="btn" id="btnUndo" type="button" disabled>방금 음 취소</button>
@@ -297,6 +341,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
   <main class="view" id="vBatr" hidden>
     <div class="bclock"><span id="bWeek"></span><b id="bClock"></b><span class="bphase" id="bPhase"></span></div>
     <p class="bwarn" id="bWarn" hidden></p>
+    <div class="stwrap">
     <section class="stage" id="bStage" aria-label="BATR 패턴">
       <div class="seqhead"><span id="bPatName"></span><button class="btn ghost small" id="bToSet" type="button">BATR 설정·기록</button></div>
       <div class="seqrow"><div class="seq" id="bSeq"></div></div>
@@ -304,6 +349,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <p class="heard"><span id="bNext"></span> <span class="bh" id="bHeard"></span></p>
       <div id="bVMeter" class="vmeter" hidden><b><i></i><u></u></b><span></span></div>
     </section>
+    <div class="camslot" id="bCamSlot"></div>
+    </div>
     <div class="bask" id="bAsk" hidden></div>
     <div class="actions bact">
       <button class="btn" id="bSkip" type="button" disabled>다음 음으로</button>
@@ -315,6 +362,16 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
   </main>
 
   <main class="view scrolly" id="vBset" hidden>
+    <section class="panel">
+      <div class="panel-head"><h2>손 화면 (카메라)</h2></div>
+      <p class="note">손을 내려다보지 않고 화면으로 보며 연습하려고. 영상은 보기만 하고 저장하지 않아. 마이크와 따로라서 음 인식에는 영향이 없어. 창은 연습 화면에서 악보 옆(가로) 또는 아래(세로)에 붙어.</p>
+      <div class="row"><label>상태</label><div class="ctl"><span id="camState" class="muted"></span> <button class="btn" id="camPower" type="button">켜기</button> <button class="btn" id="camCheck" type="button">연결 확인</button></div></div>
+      <div class="camcheck" id="camCheckOut" hidden></div>
+      <div class="row"><label for="camSel">카메라 (마지막으로 고른 걸 기억해)</label><div class="ctl"><select id="camSel"></select></div></div>
+      <div class="row"><label>해상도 (낮을수록 폰 부담이 적어)</label><div class="ctl"><div class="seg"><label><input type="radio" name="camres" value="low"><span>낮음</span></label><label><input type="radio" name="camres" value="mid"><span>보통</span></label><label><input type="radio" name="camres" value="high"><span>높음</span></label></div></div></div>
+      <div class="row"><label>창 크기</label><div class="ctl"><div class="seg"><label><input type="radio" name="camsize" value="0"><span>작게</span></label><label><input type="radio" name="camsize" value="1"><span>중간</span></label><label><input type="radio" name="camsize" value="2"><span>크게</span></label></div></div></div>
+      <div class="row"><label for="camMirror"><input type="checkbox" id="camMirror"> 좌우 반전 (거울처럼)</label></div>
+    </section>
     <section class="panel">
       <div class="panel-head"><h2>BATR 설정</h2><button class="btn" id="bsBack" type="button">BATR 연습으로</button></div>
       <p class="note">노먼 규칙: 증상도 충동도 없는 속도(A단계)에서만. 레가토(다음 손가락을 누른 뒤 앞 손가락을 뗌), 손가락은 들어 올리지 않기. 누르기만큼 떼기도 천천히. 세션은 45분 이상(쉬는 건 알아서, 2~3분마다 10~25초가 노먼 권장). 개선을 느끼기 전에는 기준을 빠르게 바꾸지 말 것.</p>
@@ -684,7 +741,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 28;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 29;   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1028,6 +1085,129 @@ function batrWire(){
   $('bDirClear').addEventListener('click', () => { bcfg.dir = {}; save(); renderBatrSet(); });
 }
 
+/* ───────── 손 화면(카메라) — v0.29 ─────────
+   손을 내려다보지 않고 화면으로 보며 연습하려고. 영상은 보기만 한다: 저장·기록·원자료 어디에도 들어가지 않는다.
+   · 영상만 받는다(audio:false). 마이크 스트림과는 별개라 음 인식에 영향 없음
+   · 끄면 트랙을 전부 멈춰 카메라를 완전히 놓는다
+   · 설정(고른 카메라·해상도·반전·크기)은 기록과 섞이지 않게 따로 저장(localStorage 'batr-piano-cam')
+   · 창은 연습 화면(BATR·훈련) 무대 옆에 붙인다 — 가로면 오른쪽, 세로면 아래. 악보를 덮지 않는다 */
+const CAM_LS = 'batr-piano-cam';
+const CAM_RES = {low:{w:320, h:240, fps:15, ko:'낮음 (320×240)'}, mid:{w:640, h:480, fps:24, ko:'보통 (640×480)'}, high:{w:1280, h:720, fps:30, ko:'높음 (1280×720)'}};
+const cam = {dev:'', res:'low', mirror:false, size:1, stream:null, on:false, msg:'', list:[], label:''};
+try{ const c = JSON.parse(localStorage.getItem(CAM_LS) || 'null'); if (c){ cam.dev = typeof c.dev === 'string' ? c.dev : ''; cam.res = CAM_RES[c.res] ? c.res : 'low'; cam.mirror = c.mirror === true; cam.size = [0,1,2].includes(c.size) ? c.size : 1; cam.devLabel = typeof c.devLabel === 'string' ? c.devLabel : ''; } }catch(e){}
+function camSave(){ try{ localStorage.setItem(CAM_LS, JSON.stringify({dev:cam.dev, devLabel:cam.devLabel || '', res:cam.res, mirror:cam.mirror, size:cam.size})); }catch(e){} }
+
+const CAM_ERR = {NotAllowedError:'카메라 권한이 거부됐어. 주소창 왼쪽 자물쇠 → 권한 → 카메라를 「허용」으로 바꿔 줘.', SecurityError:'보안 설정 때문에 카메라를 못 열어(https 주소에서만 돼).',
+  NotFoundError:'카메라를 못 찾았어. 젠더·케이블 연결을 확인하고 「연결 확인」을 다시 눌러 줘.', NotReadableError:'다른 앱이 카메라를 쓰고 있거나 카메라가 응답하지 않아. 다른 카메라 앱을 닫고 다시 켜 줘.',
+  OverconstrainedError:'고른 카메라가 이 설정을 못 받아. 해상도를 낮추거나 다른 카메라를 골라 줘.', AbortError:'카메라를 여는 중에 끊겼어. 다시 켜 줘.'};
+const camErrKo = e => CAM_ERR[e && e.name] || ('카메라를 못 열었어 (' + (e && (e.name || e.message) || '알 수 없는 오류') + ').');
+/* 외장 USB 캠인지 이름으로 짐작: 안드로이드 내장은 보통 'camera2 0, facing back' / 'facing front' */
+const camIsExt = l => /usb|logi|uvc|webcam|external|brio|c9\d\d|c2\d\d|c5\d\d|hd pro|streamcam/i.test(l || '') || (!!l && !/front|back|전면|후면|facing (front|back)/i.test(l));
+const camKind = l => !l ? '' : camIsExt(l) ? '외장(USB)' : /front|전면/i.test(l) ? '폰 전면' : /back|후면/i.test(l) ? '폰 후면' : '';
+
+async function camList(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+  try{ const ds = await navigator.mediaDevices.enumerateDevices(); cam.list = ds.filter(d => d.kind === 'videoinput').map((d, i) => ({id:d.deviceId, label:d.label || ('카메라 ' + (i + 1) + ' (이름은 권한을 준 뒤 보여)')})); }
+  catch(e){ cam.list = []; }
+  return cam.list;
+}
+async function camStart(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ cam.msg = '이 브라우저는 카메라를 지원하지 않아.'; camRender(); return false; }
+  camStop(true);
+  const r = CAM_RES[cam.res], base = {width:{ideal:r.w}, height:{ideal:r.h}, frameRate:{ideal:r.fps, max:r.fps}};
+  const tries = cam.dev ? [{...base, deviceId:{exact:cam.dev}}, base] : [base];
+  let err = null;
+  for (let i = 0; i < tries.length; i++){
+    try{
+      const st = await navigator.mediaDevices.getUserMedia({audio:false, video:tries[i]});
+      cam.stream = st; cam.on = true;
+      const tr = st.getVideoTracks()[0], s = tr && tr.getSettings ? tr.getSettings() : {};
+      cam.label = tr ? tr.label : ''; if (s.deviceId && !cam.dev){ cam.dev = s.deviceId; }
+      if (i > 0) cam.msg = '고른 카메라를 못 열어서 기본 카메라로 켰어 (' + (cam.label || '이름 없음') + ').'; else cam.msg = '';
+      if (s.deviceId){ cam.dev = s.deviceId; cam.devLabel = cam.label; camSave(); }
+      tr.addEventListener('ended', () => { if (cam.stream === st){ camStop(true); cam.msg = '카메라 연결이 끊겼어. 젠더를 확인하고 다시 켜 줘.'; camRender(); } });
+      const v = $('camVideo'); v.srcObject = st; try{ await v.play(); }catch(e){}
+      cam.res_now = (s.width && s.height) ? s.width + '×' + s.height + (s.frameRate ? ' · ' + Math.round(s.frameRate) + 'fps' : '') : '';
+      await camList(); camRender(); return true;
+    }catch(e){ err = e; if (!(cam.dev && i === 0 && /Overconstrained|NotFound|NotReadable/.test(e.name))) break; }
+  }
+  cam.on = false; cam.msg = camErrKo(err); camRender(); return false;
+}
+/* 끄기: 트랙을 다 멈춰 카메라를 완전히 놓는다(폰의 카메라 표시등도 꺼짐) */
+function camStop(silent){
+  if (cam.stream){ for (const t of cam.stream.getTracks()) t.stop(); }
+  cam.stream = null; cam.on = false; cam.res_now = '';
+  const v = $('camVideo'); if (v){ try{ v.pause(); }catch(e){} v.srcObject = null; }
+  if (!silent) camRender();
+}
+/* 연결 확인: 지금 잡히는 카메라 목록과 상태를 보여 준다. 권한이 없으면 이름이 비어 있어서 잠깐 열어 권한을 받는다 */
+async function camCheck(){
+  const out = [], add = (t, cls) => out.push({t, cls});
+  camRenderCheck([{t:'확인 중…'}]);
+  if (!window.isSecureContext) add('https 주소가 아니라서 카메라를 쓸 수 없어.', 'bad');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ add('이 브라우저는 카메라 기능이 없어 (크롬 최신판으로 열어 줘).', 'bad'); camRenderCheck(out); return; }
+  let perm = '';
+  try{ if (navigator.permissions && navigator.permissions.query){ perm = (await navigator.permissions.query({name:'camera'})).state; } }catch(e){}
+  let list = await camList();
+  const noLabels = list.length && list.every(d => / \(이름은 권한을 준 뒤 보여\)$/.test(d.label));
+  if ((!list.length || noLabels) && perm !== 'denied' && !cam.on){
+    try{ const st = await navigator.mediaDevices.getUserMedia({audio:false, video:true}); for (const t of st.getTracks()) t.stop(); perm = 'granted'; list = await camList(); }
+    catch(e){ add(camErrKo(e), 'bad'); if (e && e.name === 'NotAllowedError') perm = 'denied'; }
+  }
+  add('카메라 권한: ' + ({granted:'허용됨', denied:'거부됨 — 주소창 자물쇠 → 권한 → 카메라 허용', prompt:'아직 안 물어봄'}[perm] || '알 수 없음'), perm === 'denied' ? 'bad' : '');
+  if (!list.length) add('잡히는 카메라가 없어.', 'bad');
+  const ext = list.filter(d => camIsExt(d.label));
+  for (const d of list) add((d.id === cam.dev ? '● ' : '○ ') + d.label + (camKind(d.label) ? ' — ' + camKind(d.label) : ''), camIsExt(d.label) ? 'good' : '');
+  if (list.length) add(ext.length ? 'USB 캠으로 보이는 게 ' + ext.length + '개 있어. 위 목록에서 골라 켜 봐.' : 'USB 캠은 안 보여. 젠더를 꽂은 채로 다시 확인해 보고, 그래도 없으면 이 폰 브라우저가 외장 캠을 못 잡는 거야 → 화면 분할 + UVC 앱으로.', ext.length ? 'good' : 'warn');
+  if (cam.on) add('지금 켜진 카메라: ' + (cam.label || '이름 없음') + (cam.res_now ? ' · ' + cam.res_now : ''), 'good');
+  camRenderCheck(out); camRender();
+}
+function camRenderCheck(rows){ const b = $('camCheckOut'); if (!b) return; b.hidden = false; b.replaceChildren(...rows.map(r => el('div', {class:'camline' + (r.cls ? ' ' + r.cls : '')}, r.t))); }
+
+/* 창 자리: 지금 연습 화면의 무대 옆 자리(.camslot)로 옮긴다. 연습 화면이 아니면 숨기기만(카메라는 켜 둠) */
+function camPlace(){
+  const d = $('camDock'); if (!d) return;
+  const slot = view === 'batr' ? $('bCamSlot') : view === 'train' ? $('tCamSlot') : null;
+  if (cam.on && slot){ if (d.parentNode !== slot) slot.appendChild(d); d.hidden = false; }
+  else { d.hidden = true; if (d.parentNode !== document.body) document.body.appendChild(d); }
+  for (const s of document.querySelectorAll('.stwrap')) s.dataset.cam = cam.on && s.contains(d) ? String(cam.size) : '';
+}
+function camRender(){
+  const v = $('camVideo'); if (v) v.classList.toggle('mirror', cam.mirror);
+  $('navCam').setAttribute('aria-pressed', String(cam.on)); $('navCam').textContent = cam.on ? '손 화면 끄기' : '손 화면';
+  const m = $('camMsg'); if (m){ m.textContent = cam.msg; m.hidden = !cam.msg || cam.on; }
+  const sel = $('camSel');
+  if (sel){
+    const opts = cam.list.length ? cam.list : (cam.dev ? [{id:cam.dev, label:cam.devLabel || '마지막으로 쓴 카메라'}] : []);
+    sel.replaceChildren(el('option', {value:''}, '기본 카메라'), ...opts.map(d => el('option', {value:d.id}, d.label + (camKind(d.label) ? ' — ' + camKind(d.label) : ''))));
+    sel.value = opts.some(d => d.id === cam.dev) ? cam.dev : '';
+  }
+  for (const r of document.querySelectorAll('input[name=camres]')) r.checked = r.value === cam.res;
+  for (const r of document.querySelectorAll('input[name=camsize]')) r.checked = +r.value === cam.size;
+  if ($('camMirror')) $('camMirror').checked = cam.mirror;
+  if ($('camState')) $('camState').textContent = cam.on ? '켜짐 · ' + (cam.label || '카메라') + (cam.res_now ? ' · ' + cam.res_now : '') : (cam.msg || '꺼짐');
+  if ($('camPower')) $('camPower').textContent = cam.on ? '끄기' : '켜기';
+  if ($('camDock')) $('camDock').querySelector('.camsize').textContent = ['작게','중간','크게'][cam.size];
+  camPlace();
+  requestAnimationFrame(() => { if (view === 'train') renderTrain(); if (view === 'batr') renderBatr(); });   // 무대 폭이 바뀌면 악보를 다시 그린다
+}
+function camToggle(){ if (cam.on){ camStop(); camRender(); } else camStart(); }
+function camInit(){
+  $('navCam').addEventListener('click', camToggle);
+  $('camPower').addEventListener('click', camToggle);
+  $('camCheck').addEventListener('click', camCheck);
+  $('camSel').addEventListener('change', () => { cam.dev = $('camSel').value; const d = cam.list.find(x => x.id === cam.dev); cam.devLabel = d ? d.label : ''; camSave(); if (cam.on) camStart(); else camRender(); });
+  for (const r of document.querySelectorAll('input[name=camres]')) r.addEventListener('change', () => { cam.res = r.value; camSave(); if (cam.on) camStart(); else camRender(); });
+  for (const r of document.querySelectorAll('input[name=camsize]')) r.addEventListener('change', () => { cam.size = +r.value; camSave(); camRender(); });
+  $('camMirror').addEventListener('change', () => { cam.mirror = $('camMirror').checked; camSave(); camRender(); });
+  const d = $('camDock');
+  d.querySelector('.cammir').addEventListener('click', () => { cam.mirror = !cam.mirror; camSave(); camRender(); });
+  d.querySelector('.camsize').addEventListener('click', () => { cam.size = (cam.size + 1) % 3; camSave(); camRender(); });
+  d.querySelector('.camoff').addEventListener('click', () => { camStop(); camRender(); });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', async () => { await camList(); camRender(); if (!$('camCheckOut').hidden) camCheck(); });
+  camList().then(camRender);
+}
+
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
   if (attrs) for (const k in attrs){ if (k === 'class') e.className = attrs[k]; else if (k === 'style') e.style.cssText = attrs[k]; else e.setAttribute(k, attrs[k]); }
@@ -1202,6 +1382,7 @@ function showView(v){
   if (v === 'cal') renderCal();
   if (v === 'log') renderHistory();
   if (v === 'train') renderTrain();
+  camPlace();
   fixScroll(); if (v === 'train') requestAnimationFrame(() => { fixScroll(); renderTrain(); });   // v0.15: 화면을 바꾸면 문서 스크롤을 맨 위로, 자리 잡힌 뒤 악보를 다시 그린다
 }
 /* 설정 화면에서 스크롤·입력하다 넘어오면 문서 전체가 아래로 밀린 채 남는 일이 있어서(머리 줄이 위로 사라짐) 문서 스크롤은 늘 0으로 둔다. 각 화면 안에서만 스크롤 */
@@ -2116,7 +2297,7 @@ window.addEventListener('scroll', () => { if (window.scrollY) fixScroll(); }, {p
 try{ adopt(JSON.parse(localStorage.getItem(LS) || 'null'), false); }catch(e){}
 loadTpls(); fillPosSel(); newQueue(); syncSettings(); rawCount();
 $('ver').textContent = 'v' + (APP_V / 100).toFixed(2);
-renderTrain(); renderResults(null);
+renderTrain(); renderResults(null); camInit();
 if ((location.protocol === 'https:' || location.hostname === 'localhost') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 /* 업데이트(v0.07부터): 올려 둔 판 번호(version.json)를 열 때·다시 볼 때·30분마다 확인해서, 더 새 판이 있으면 띠를 띄운다. 누르면 새 판으로 다시 연다 */
 let newV = 0, updMsg = '';
