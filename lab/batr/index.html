@@ -325,6 +325,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
   <main class="view" id="vBatr">
     <div class="bclock"><span id="bWeek"></span><b id="bClock"></b><span class="bphase" id="bPhase"></span></div>
     <p class="bwarn" id="bWarn" hidden></p>
+    <p><button class="btn" id="bMissBtn" type="button" hidden>빠진 건반 소리 저장하러 가기</button></p>
     <div class="stwrap">
     <section class="stage" id="bStage" aria-label="BATR 패턴">
       <div class="seqhead"><span id="bPatName"></span><button class="btn ghost small" id="bToSet" type="button">설정</button></div>
@@ -428,7 +429,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
         <button class="btn primary" id="btnCalDone" type="button">설정으로</button>
       </div>
       <p class="note" id="calCheck">세팅이 끝난 뒤 아무 건반이나 눌러 보면, 어느 건반으로 들리는지 여기와 건반 그림에 보여 줘.</p>
-      <div class="row"><label for="loSel">구간</label><div class="ctl"><select id="loSel"></select><select id="octSel"><option value="1">한 옥타브</option><option value="2">두 옥타브</option><option value="3">세 옥타브</option></select></div></div>
+      <div class="row"><label for="loSel">구간</label><div class="ctl"><select id="loSel"></select><select id="octSel"><option value="1">한 옥타브</option><option value="2">두 옥타브</option><option value="3">세 옥타브</option><option value="4">네 옥타브</option></select></div></div>
       <div class="row"><label for="sens">타건 감도</label><div class="ctl"><input type="range" id="sens" min="1" max="9" step="1"><output id="sensOut"></output></div></div>
       <div class="row"><label for="gate">음량 기준</label><div class="ctl"><input type="range" id="gate" min="-70" max="-20" step="1"><output id="gateOut"></output></div></div>
       <div class="row"><span id="micStat" class="muted">마이크: 꺼짐</span><button class="btn" id="btnMic" type="button">마이크 켜기</button></div>
@@ -786,7 +787,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 6;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 7;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -801,7 +802,11 @@ const $ = id => document.getElementById(id);
 const BATR_PATS = {p1:'123454321', p2:'13243534231', p3a:'13-24-35-24', p3b:'12-13-14-15-14-13'};
 const BATR_DEF = {pat:'p1', custom:'12345', thumb:0, sound:true, restGap:10, lim:{1:0, 2:0, 3:0, 4:0, 5:0}, dir:{}, fx:true, viewFrom:0, hand:'R', alt:null, voice:false, vSens:8, vv:21, riseOn:true, riseDb:3, refr:600, nf:true, midi:false, slots:null, slotsBy:{}, free:null, custom3:'13-24-35-24'};   // v0.18: 속도 기준은 처음엔 꺼 둠(0) — 기록을 보고 정한다
 let bcfg = JSON.parse(JSON.stringify(BATR_DEF)), batrSessions = [];
-let bS = null, bTick = null, bWarn = '', bHeard = '', bWarnAt = 0;
+let bS = null, bTick = null, bWarn = '', bHeard = '', bWarnAt = 0, bMiss = [];
+/* v0.07: 소리 인식 구간이 이 패턴의 건반을 덮지 못하면 덮도록 넓힌다(저장해 둔 건반 소리는 구간과 상관없이 남아 있다) */
+function batrRange(){ const ks = [...new Set(batrStepKeys().flat())]; if (!ks.length) return false; const mn = Math.min(...ks), mx = Math.max(...ks); if (cfg.lo <= mn && hi() >= mx) return false;
+  const lo = [84,72,60,48,36].find(x => x <= mn) || 36, oct = Math.min(4, Math.max(1, Math.ceil((mx - lo) / 12))); $('loSel').value = String(lo); $('octSel').value = String(oct); rangeChanged(); return true; }
+function batrCalMiss(){ const list = bMiss.slice(); showView('cal'); (micOn ? Promise.resolve(true) : startMic()).then(ok => { if (ok){ calStart(list); renderCal(); } }); }
 function batrAdopt(c){
   if (!c || typeof c !== 'object') return;
   bcfg.free = freeOk(c.free) ? c.free.map(st => st.map(x => ({m:x.m, f:x.f}))) : null;
@@ -907,8 +912,8 @@ async function batrStart(){
   }
   if (!bcfg.sound && bcfg.voice){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 마이크 권한을 확인해 줘.'; renderBatr(); return; } }
   if (bcfg.sound){ if (!micOn && !(await startMic())){ bWarn = '마이크를 못 켰어. 무음 모드로 하거나 마이크 권한을 확인해 줘.'; renderBatr(); return; }
-    const miss = [...new Set(batrStepKeys().flat())].filter(m => !cal.keys[m]); if (miss.length){ bWarn = '이 자리 건반 중 소리를 저장하지 않은 게 있어(' + miss.map(noteKo).join(', ') + '). 인식 설정에서 먼저 저장해 줘.'; renderBatr(); return; } }
-  bS = bFresh(); bWarn = ''; bHeard = ''; $('bAsk').hidden = true; if (bS.voice) vReset(); bfx.start(); clearInterval(bTick); bTick = setInterval(batrTickFn, 500); renderBatr();
+    batrRange(); const miss = [...new Set(batrStepKeys().flat())].filter(m => !cal.keys[m]); if (miss.length){ bMiss = miss; bWarn = '이 패턴 건반 중 소리를 아직 저장 안 한 게 있어(' + miss.map(noteKo).join(', ') + '). 아래 버튼을 누르면 그 건반만 저장할 수 있어.'; renderBatr(); return; } }
+  bS = bFresh(); bWarn = ''; bMiss = []; bHeard = ''; $('bAsk').hidden = true; if (bS.voice) vReset(); bfx.start(); clearInterval(bTick); bTick = setInterval(batrTickFn, 500); renderBatr();
 }
 function bLog(...a){ if (bS) bS.ev.push(a); }
 function batrTickFn(){ if (!bS) return; renderBatrClock(); const m = Math.floor((Date.now() - bS.t0) / 60000); if (m > (bS.minRung || 0)){ bS.minRung = m; bfx.minute(); } }
@@ -1119,7 +1124,7 @@ function renderBatr(){
   $('bNext').textContent = !bS ? '레가토로: 다음 손가락을 누른 뒤 앞 손가락을 떼. 손가락은 들어 올리지 말고, 증상·충동이 없는 속도로만.'
     : (prev && cur && prev !== cur ? (batrLim(prev, cur) > 0 ? prev + '→' + cur + ' 기준: ' + fmtMs(batrLim(prev, cur)) + '보다 천천히 (' + fmtMs(batrLim(prev, cur) * B_TOL) + ' 아래면 경고)' : prev + '→' + cur + ' · 증상·충동 없는 속도로') : cur + '번부터, 편한 속도로');
   if (bS && bS.voice){ const say = bS.vExp === 'p' ? '누를 때 말하기 — ' + cur + '번 ' + shortKo(seqKey(bS.pos)) : '뗄 때 말하기 — ' + pat[(bS.pos - 2 + pat.length * 4) % pat.length] + '번 떼기 (릴리즈)'; $('bNext').textContent = say + ' · ' + $('bNext').textContent; }
-  $('bWarn').textContent = bWarn; $('bWarn').hidden = !bWarn;
+  $('bWarn').textContent = bWarn; $('bWarn').hidden = !bWarn; $('bMissBtn').hidden = !(bWarn && bMiss.length);
   renderBatrHeard(); renderBatrClock();
   $('bStart').hidden = !!bS; $('bEnd').hidden = !bS;
   $('bAbort').hidden = !bS; $('bSkip').disabled = !play || !bcfg.sound; $('bSkip').hidden = !bcfg.sound; $('bUndo').hidden = !(bS && bS.voice); $('bVMeter').hidden = !(bS && bS.voice); $('bUndo').disabled = !(bS && bS.voice && bS.hist.length);
@@ -1243,7 +1248,7 @@ function renderBatrLog(){
 }
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
-  $('bAbort').addEventListener('click', batrAbort); $('midiCheck').addEventListener('click', midiCheck);
+  $('bAbort').addEventListener('click', batrAbort); $('bMissBtn').addEventListener('click', batrCalMiss); $('midiCheck').addEventListener('click', midiCheck);
   $('bNf').addEventListener('change', () => { if (bS){ $('bNf').checked = bcfg.nf; return; } bcfg.nf = $('bNf').checked; save(); });
   $('bUndo').addEventListener('click', vUndo);
   $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
@@ -1516,7 +1521,7 @@ function adopt(d, merge){
     if (c.ptypes && num(d.v, 0) >= 5){ for (const t of PTYPES) cfg.ptypes[t] = t === 'half' ? c.ptypes[t] === true : c.ptypes[t] !== false; if (!PTYPES.some(t => cfg.ptypes[t])) cfg.ptypes.white = true; }
     cfg.view = ['score','keys','both'].includes(c.view) ? c.view : 'score';
     if ([36,48,60,72,84].includes(+c.lo)) cfg.lo = +c.lo;
-    if ([1,2,3].includes(+c.oct)) cfg.oct = +c.oct;
+    if ([1,2,3,4].includes(+c.oct)) cfg.oct = +c.oct;
     while (hi() > 108) cfg.oct--;
     cfg.grp = typeof c.grp === 'string' && /^[1-5]{1,4}$/.test(c.grp) ? [...new Set(c.grp.split(''))].sort().join('') : '';
     cfg.mode = 'normal';   // v0.11부터 모드 없음: 트릴·연타는 과제 종류로
@@ -2505,7 +2510,7 @@ $('closeSet').addEventListener('click', () => showView('train'));
 $('closeLog').addEventListener('click', () => showView('train'));
 $('btnCalDone').addEventListener('click', () => showView('bset'));
 $('navPrac').addEventListener('click', () => showView('batr')); $('navBset').addEventListener('click', () => showView('bset')); $('navBlog').addEventListener('click', () => showView('blog'));
-$('toCal').addEventListener('click', async () => { showView('cal'); if (!micOn){ await startMic(); renderCal(); } });
+$('toCal').addEventListener('click', async () => { batrRange(); showView('cal'); if (!micOn){ await startMic(); renderCal(); } });
 $('btnMic').addEventListener('click', async () => { await startMic(); renderCal(); });
 $('btnCalRest').addEventListener('click', async () => { if (!micOn && !(await startMic())) return; calStart(missing()); });
 $('btnCalAll').addEventListener('click', async () => { if (!micOn && !(await startMic())) return; const all = []; for (let m = cfg.lo; m <= hi(); m++) all.push(m); calStart(all); });
