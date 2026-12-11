@@ -272,6 +272,24 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .camdock video.mirror{transform:scaleX(-1)}
 .camdock .camctl{position:absolute;right:6px;top:6px;display:flex;gap:4px;opacity:.85}
 .camdock .camctl button{min-height:30px;padding:2px 9px;font-size:12.5px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff}
+.slchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.slchip{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:5px 8px;border-radius:10px;border:2px solid var(--line);background:var(--raise);font:inherit;cursor:pointer;line-height:1.25}
+.slchip b{font-size:12px;color:var(--muted)} .slchip span{font-size:17px;font-weight:700} .slchip i{font-style:normal;font-size:12px;font-weight:600}
+.slchip.f1 i{color:var(--f-thumb)}.slchip.f2 i{color:var(--f-index)}.slchip.f3 i{color:var(--f-middle)}.slchip.f4 i{color:var(--f-ring)}.slchip.f5 i{color:var(--f-pinky)}
+.slchip.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.slfing{display:flex;align-items:center;gap:6px;margin:6px 0}.slfing span{font-size:13.5px;color:var(--muted);margin-right:4px}
+.slfing button{width:40px;height:36px;border-radius:8px;border:2px solid var(--line);background:var(--raise);font:inherit;font-weight:700;cursor:pointer}
+.slfing button.f1{color:var(--f-thumb)}.slfing button.f2{color:var(--f-index)}.slfing button.f3{color:var(--f-middle)}.slfing button.f4{color:var(--f-ring)}.slfing button.f5{color:var(--f-pinky)}
+.slfing button.on{border-color:currentColor;background:currentColor}.slfing button.on{color:#fff}
+.slfing button.f1.on{background:var(--f-thumb);border-color:var(--f-thumb)}.slfing button.f2.on{background:var(--f-index);border-color:var(--f-index)}.slfing button.f3.on{background:var(--f-middle);border-color:var(--f-middle)}.slfing button.f4.on{background:var(--f-ring);border-color:var(--f-ring)}.slfing button.f5.on{background:var(--f-pinky);border-color:var(--f-pinky)}
+.slnav{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:13.5px;color:var(--muted)}
+.slkb{position:relative;display:flex;gap:2px;height:120px;margin:4px 0 8px;width:100%}
+.swk{flex:1;min-width:0;border:1px solid var(--line);border-radius:0 0 7px 7px;background:#fff;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 5px;font:inherit;cursor:pointer;color:#17232b}
+.swk small{font-size:11px;color:#5a6a72}
+.sbk{position:absolute;top:0;height:62%;transform:translateX(-50%);background:var(--key-black);border:1px solid var(--line);border-top:0;border-radius:0 0 5px 5px;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 4px;cursor:pointer;color:#fff}
+.swk b,.sbk b{font-size:13px;font-weight:700;color:#fff;border-radius:6px;padding:1px 4px;margin-bottom:3px}
+.used.f1 b{background:var(--f-thumb)}.used.f2 b{background:var(--f-index)}.used.f3 b{background:var(--f-middle)}.used.f4 b{background:var(--f-ring)}.used.f5 b{background:var(--f-pinky)}
+.swk.used{background:#eef3f5}.swk.sel,.sbk.sel{outline:3px solid var(--accent);outline-offset:-3px}
 .seq .d.chord{flex-basis:auto;min-width:40px;padding:0 5px}
 .slots .slot{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0}.slots .slot b{font-weight:600;font-size:13px}
 .camcheck{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 10px;background:var(--raise);font-size:13.5px}
@@ -332,7 +350,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <p class="note" id="bPatNote"></p>
       <div class="row"><label for="bHand">손 (손마다 손 자리·건반·속도 기준·기록이 따로)</label><div class="ctl"><select id="bHand"><option value="R">오른손</option><option value="L">왼손</option></select></div></div>
       <div class="row" id="bThumbRow"><label for="bThumb">손 자리 (고르면 음 1~5를 흰 건반 다섯 개, 손가락 1~5로 채움)</label><div class="ctl"><select id="bThumb"></select></div></div>
-      <div class="row" id="bFkRow"><label>음 1~5: 건반과 손가락 (한 손가락이 두 음을 맡아도 돼 — 엄지 넘기기 등). 패턴은 이 음 번호로 적어</label><div class="checks slots" id="bFk"></div></div>
+      <div class="row" id="bFkRow" style="display:block"><label>음 1~5: 건반과 손가락 (한 손가락이 두 음을 맡아도 돼 — 엄지 넘기기 등). 패턴은 이 음 번호로 적어</label><div id="bFk" style="margin-top:6px"></div></div>
       <div class="row"><label>지금 패턴에 맞는 기본 건반으로 (손 벌리기: 도와 솔·라·시·높은 도 / 나머지: 손 자리 흰 건반 다섯 개)</label><div class="ctl"><button class="btn" id="bFill" type="button">기본 건반 채우기</button></div></div>
       <div class="row"><label>입력 방식</label><div class="seg" role="radiogroup" aria-label="입력 방식"><label><input type="radio" name="bsound" value="m"><span>MIDI (사일런트)</span></label><label><input type="radio" name="bsound" value="1"><span>소리</span></label><label><input type="radio" name="bsound" value="v"><span>목소리</span></label><label><input type="radio" name="bsound" value="0"><span>무음</span></label></div></div>
       <div class="row"><label>MIDI (사일런트 장치 USB 단자 → 폰). 건반 센서가 누름·뗌을 직접 알려 줘서 소리 인식이 필요 없어</label><div class="ctl"><button class="btn" id="midiCheck" type="button">MIDI 연결 확인</button></div></div>
@@ -762,7 +780,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 2;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 3;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1091,18 +1109,39 @@ function batrWeeks(){
   const min = Math.round(vs.filter(r => new Date(r.ts).toDateString() === today).reduce((s, r) => s + r.dur, 0) / 60);
   return 'BATR ' + (Math.floor(days / 7) + 1) + '주째 · 오늘 ' + min + '분' + (bS ? ' + 진행 중' : '');
 }
+/* 음 1~5 고르기(v0.03): 고를 음 칩을 누르고 → 건반 그림에서 건반을 콕 → 손가락 번호 버튼. 건반을 고르면 다음 음으로 넘어간다.
+   건반 그림은 두 옥타브씩, ◀ ▶로 옮긴다. 쓰고 있는 건반에는 음 번호와 손가락 색이 칠해진다 */
+let slotSel = 0, slotOct = null;
+function slotSet(d, patch){ if (bS) return; const k = JSON.parse(JSON.stringify(curSlots())); k[d] = Object.assign({}, k[d], patch); bcfg.slots = k; save(); }
+function renderSlotEd(){
+  const host = $('bFk'), sl = curSlots();
+  if (slotOct == null) slotOct = Math.floor(Math.min(...sl.map(x => x.m)) / 12) * 12;
+  const chips = el('div', {class:'slchips'}, ...sl.map((x, d) => { const b = el('button', {type:'button', class:'slchip f' + x.f + (d === slotSel ? ' on' : '')}, el('b', null, '음' + (d + 1)), el('span', null, noteKo(x.m)), el('i', null, x.f + '번'));
+    b.addEventListener('click', () => { slotSel = d; renderSlotEd(); }); return b; }));
+  const fbar = el('div', {class:'slfing'}, el('span', null, '음' + (slotSel + 1) + ' 손가락'), ...[1,2,3,4,5].map(f => { const b = el('button', {type:'button', class:'f' + f + (sl[slotSel].f === f ? ' on' : '')}, String(f));
+    b.addEventListener('click', () => { slotSet(slotSel, {f}); renderBatrSet(); renderBatr(); }); return b; }));
+  const lo = slotOct, hi2 = lo + 24, kb = el('div', {class:'slkb'}), whites = [];
+  for (let m = lo; m <= hi2; m++) if (isWhite(m)) whites.push(m);
+  const W = whites.length, used = {}; sl.forEach((x, d) => { (used[x.m] = used[x.m] || []).push(d); });
+  const keyEl = (m, black, left) => {
+    const u = used[m], k = el('button', {type:'button', class:(black ? 'sbk' : 'swk') + (u ? ' used f' + sl[u[0]].f : '') + (u && u.includes(slotSel) ? ' sel' : ''), 'aria-label':noteKo(m)},
+      u ? el('b', null, u.map(d => d + 1).join(',')) : null, el('small', null, black ? '' : shortKo(m) + (m % 12 === 0 ? (Math.floor(m / 12) - 1) : '')));
+    if (black){ k.style.left = (left / W * 100) + '%'; k.style.width = (60 / W) + '%'; }
+    k.addEventListener('click', () => { slotSet(slotSel, {m}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); });
+    return k; };
+  whites.forEach(m => kb.append(keyEl(m, false)));
+  for (let m = lo; m <= hi2; m++) if (!isWhite(m)){ const i = whites.indexOf(m - 1); if (i >= 0) kb.append(keyEl(m, true, i + 1)); }
+  const prev = el('button', {type:'button', class:'btn small'}, '◀ 낮게'), next = el('button', {type:'button', class:'btn small'}, '높게 ▶');
+  prev.addEventListener('click', () => { slotOct = Math.max(24, slotOct - 12); renderSlotEd(); }); next.addEventListener('click', () => { slotOct = Math.min(84, slotOct + 12); renderSlotEd(); });
+  const nav = el('div', {class:'slnav'}, prev, el('span', null, noteKo(lo) + ' ~ ' + noteKo(hi2)), next);
+  host.replaceChildren(chips, el('p', {class:'note'}, '바꿀 음을 누르고, 아래 건반 그림에서 건반을 눌러 줘. 손가락은 번호 버튼으로.'), fbar, nav, kb);
+}
 function renderBatrSet(){
   $('bHand').value = bcfg.hand; $('bHand').disabled = !!bS;
   $('bPat').value = bcfg.pat; $('bCustom').value = bcfg.custom; $('bCustomRow').hidden = bcfg.pat !== 'c2'; $('bCustom3').value = bcfg.custom3; $('bCustom3Row').hidden = bcfg.pat !== 'c3';
   $('bPatNote').textContent = '칠 차례: ' + batrSteps().map(st => st.map(x => shortKo(curSlots()[x - 1].m)).join('')).join(' → ') + ' → 처음으로' + (hasChord() && bcfg.sound ? ' · 동시 누르기는 소리 모드에서 안 돼(MIDI·목소리·무음).' : '');
   const ts = batrThumbs(), sel = $('bThumb'); sel.replaceChildren(...ts.map(m => el('option', {value:String(m)}, noteKo(m) + ' (' + batrKeys(m).map(shortKo).join(' ') + ')'))); sel.value = String(batrThumb());
-  const fm = $('bFk'), sl = curSlots(), notes = []; for (let m = KR_LO; m <= KR_HI; m++) notes.push(m);
-  fm.replaceChildren(...[1,2,3,4,5].map(d => {   // 자리마다 건반 + 손가락
-    const se = el('select', {'aria-label':'음 ' + d + ' 건반'}, ...notes.map(m => el('option', {value:String(m)}, noteKo(m)))); se.value = String(sl[d - 1].m);
-    const sf = el('select', {'aria-label':'음 ' + d + ' 손가락'}, ...[1,2,3,4,5].map(f => el('option', {value:String(f)}, f + '번'))); sf.value = String(sl[d - 1].f);
-    const ch = () => { if (bS) return; const k = JSON.parse(JSON.stringify(curSlots())); k[d - 1] = {m:+se.value, f:+sf.value}; bcfg.slots = k; save(); renderBatrSet(); renderBatr(); };
-    se.addEventListener('change', ch); sf.addEventListener('change', ch);
-    return el('span', {class:'slot'}, el('b', null, '음 ' + d), se, sf); }));
+  renderSlotEd();
   for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = r.value === (bcfg.sound ? '1' : bcfg.voice ? 'v' : bcfg.midi ? 'm' : '0');
   $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bNRow').hidden = !bcfg.sound; $('bNf').checked = bcfg.nf; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
   $('bGap').value = bcfg.restGap; $('bGapOut').textContent = bcfg.restGap + '초';
