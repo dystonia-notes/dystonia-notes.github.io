@@ -328,7 +328,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
     <p><button class="btn" id="bMissBtn" type="button" hidden>빠진 건반 소리 저장하러 가기</button></p>
     <div class="stwrap">
     <section class="stage" id="bStage" aria-label="BATR 패턴">
-      <div class="seqhead"><span id="bPatName"></span><button class="btn ghost small" id="bToSet" type="button">설정</button></div>
+      <div class="seqhead"><span id="bPatName"></span></div>
       <div class="seqrow"><div class="seq" id="bSeq"></div></div>
       <div class="staff" id="bStaff"></div>
       <p class="heard"><span id="bNext"></span> <span class="bh" id="bHeard"></span></p>
@@ -348,26 +348,27 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 
   <main class="view scrolly" id="vBset" hidden>
     <section class="panel">
-      <div class="panel-head"><h2>연습 설정</h2><button class="btn" id="bsBack" type="button">연습으로</button></div>
-      <p class="note">노먼 규칙: 증상도 충동도 없는 속도(A단계)에서만. 레가토(다음 손가락을 누른 뒤 앞 손가락을 뗌), 손가락은 들어 올리지 않기. 누르기만큼 떼기도 천천히. 세션은 45분 이상(쉬는 건 알아서, 2~3분마다 10~25초가 노먼 권장). 개선을 느끼기 전에는 기준을 빠르게 바꾸지 말 것.</p>
-      <div class="row"><label for="bPat">연습 단계 (패턴은 고정, 45분 동안 같은 패턴을 반복)</label><div class="ctl"><select id="bPat"><option value="p1">1단계 · 1-2-3-4-5-4-3-2-1</option><option value="p2">2단계 · 1-3-2-4-3-5-3-4-2-3-1</option><option value="c2">2단계 · 직접 입력 (한 음씩)</option><option value="p3a">3단계 · 3도 이동 13-24-35-24</option><option value="p3b">3단계 · 손 벌리기 12-13-14-15-14-13</option><option value="c3">3단계 · 직접 입력 (동시 누르기)</option><option value="p4">4단계 · 직접 짜기 (차례마다 한 음·겹음과 손가락)</option></select></div></div>
-      <div class="row" id="bCustomRow" hidden><label for="bCustom">직접 입력 (음 번호 1~5를 차례대로, 예: 12312345)</label><div class="ctl"><input type="text" id="bCustom" inputmode="numeric" maxlength="40"></div></div>
-      <div class="row" id="bCustom3Row" hidden><label for="bCustom3">직접 입력 (같이 누를 음을 붙여 쓰고 차례는 「-」로, 예: 13-24-35-24)</label><div class="ctl"><input type="text" id="bCustom3" maxlength="80"></div></div>
+      <div class="panel-head"><h2>연습 설정</h2></div>
+      <p class="note">노먼 규칙: 증상·충동 없는 속도로, 레가토(다음 누른 뒤 앞 떼기), 손가락 들지 않기, 떼기도 천천히. 45분 이상, 2~3분마다 10~25초 쉼.</p>
+<div class="row"><label for="bPreset">저장한 패턴</label><div class="ctl"><select id="bPreset"></select><button class="btn" id="bPresetLoad" type="button">불러오기</button><button class="btn ghost" id="bPresetDel" type="button">지우기</button></div></div>
+<div class="row"><label for="bPresetName">지금 패턴 저장</label><div class="ctl"><input type="text" id="bPresetName" maxlength="40" placeholder="이름 (같은 이름이면 덮어씀)"><button class="btn" id="bPresetSave" type="button">저장</button></div></div>
+      <div class="row"><label for="bPat">연습 단계</label><div class="ctl"><select id="bPat"><option value="p1">1단계 · 1-2-3-4-5-4-3-2-1</option><option value="p2">2단계 · 1-3-2-4-3-5-3-4-2-3-1</option><option value="c2">2단계 · 직접 입력 (한 음씩)</option><option value="p3a">3단계 · 3도 이동 13-24-35-24</option><option value="p3b">3단계 · 손 벌리기 12-13-14-15-14-13</option><option value="c3">3단계 · 직접 입력 (동시 누르기)</option><option value="p4">4단계 · 직접 짜기 (차례마다 한 음·겹음과 손가락)</option></select></div></div>
+      <div class="row" id="bCustomRow" hidden><label for="bCustom">음 번호 차례대로 (예: 12312345)</label><div class="ctl"><input type="text" id="bCustom" inputmode="numeric" maxlength="40"></div></div>
+      <div class="row" id="bCustom3Row" hidden><label for="bCustom3">같이 누를 음은 붙이고 차례는 「-」 (예: 13-24-35-24)</label><div class="ctl"><input type="text" id="bCustom3" maxlength="80"></div></div>
       <p class="note" id="bPatNote"></p>
-      <div class="row" id="bFreeRow" hidden style="display:block"><label>4단계: 반복할 차례 짜기</label><div id="bFree" style="margin-top:6px"></div></div>
-      <div class="row"><label for="bHand">손 (손마다 손 자리·건반·속도 기준·기록이 따로)</label><div class="ctl"><select id="bHand"><option value="R">오른손</option><option value="L">왼손</option></select></div></div>
-      <div class="row" id="bThumbRow"><label for="bThumb">손 자리 (고르면 음 1~5를 흰 건반 다섯 개, 손가락 1~5로 채움)</label><div class="ctl"><select id="bThumb"></select></div></div>
-      <div class="row" id="bFkRow" style="display:block"><label>음 1~5: 건반과 손가락 (한 손가락이 두 음을 맡아도 돼 — 엄지 넘기기 등). 패턴은 이 음 번호로 적어</label><div id="bFk" style="margin-top:6px"></div></div>
-      <div class="row" id="bFillRow"><label>지금 패턴에 맞는 기본 건반으로 (손 벌리기: 도와 솔·라·시·높은 도 / 나머지: 손 자리 흰 건반 다섯 개)</label><div class="ctl"><button class="btn" id="bFill" type="button">기본 건반 채우기</button></div></div>
+      <div class="row" id="bFreeRow" hidden style="display:block"><label>차례 짜기</label><div id="bFree" style="margin-top:6px"></div></div>
+      <div class="row"><label for="bHand">손</label><div class="ctl"><select id="bHand"><option value="R">오른손</option><option value="L">왼손</option></select></div></div>
+      <div class="row" id="bThumbRow"><label for="bThumb">손 자리</label><div class="ctl"><select id="bThumb"></select></div></div>
+      <div class="row" id="bFkRow" style="display:block"><label>음 1~5: 건반과 손가락</label><div id="bFk" style="margin-top:6px"></div></div>
+      <div class="row" id="bFillRow"><label>기본 건반으로 되돌리기</label><div class="ctl"><button class="btn" id="bFill" type="button">기본 건반 채우기</button></div></div>
       <div class="row"><label>입력 방식</label><div class="seg" role="radiogroup" aria-label="입력 방식"><label><input type="radio" name="bsound" value="m"><span>MIDI (사일런트)</span></label><label><input type="radio" name="bsound" value="1"><span>소리</span></label><label><input type="radio" name="bsound" value="v"><span>목소리</span></label><label><input type="radio" name="bsound" value="0"><span>무음</span></label></div></div>
-      <div class="row"><label>MIDI (사일런트 장치 USB 단자 → 폰). 건반 센서가 누름·뗌을 직접 알려 줘서 소리 인식이 필요 없어</label><div class="ctl"><button class="btn" id="midiCheck" type="button">MIDI 연결 확인</button></div></div>
+      <div class="row" id="bMRow"><label>MIDI 연결</label><div class="ctl"><button class="btn" id="midiCheck" type="button">MIDI 연결 확인</button></div></div>
       <div class="camcheck" id="midiCheckOut" hidden></div>
-      <div class="row" id="bNRow" hidden><label for="bNf"><input type="checkbox" id="bNf"> 잡음 거르기 — 부딪히는 소리(짧게 '탁')와 목소리(천천히 커지거나 출렁임)를 음 판정 전에 버림. 비교해 보려면 끄고 쳐 봐</label></div>
-      <div class="row" id="bVRow" hidden><label for="bVSens">목소리 민감도 (조용할 때보다 이만큼 커지면 말한 걸로 봐 — 잡음이 잡히면 올리고, 말이 안 잡히면 내려)</label><div class="ctl"><input type="range" id="bVSens" min="6" max="30" step="1"><output id="bVSensOut"></output></div></div>
-      <p class="note">목소리 모드: 소리가 안 날 만큼 느리게 칠 때. 건반을 다 누른 순간 「도」, 앞 손가락을 다 뗀 순간 「릴리즈」처럼 짧게 말해 줘. 말은 아무거나 괜찮아 — 목소리가 시작된 순간만 재. 순서: 첫 음 누름 → 다음 음 누름 → 앞 음 뗌 → …</p>
-      <p class="note">소리 모드는 마이크로 음을 잡아 손가락 사이 간격을 재고, 기준보다 빠르면 경고해. 소리가 안 날 만큼 느리게 칠 때는 무음 모드 — 세션 시간만 재.</p>
-      <div class="row"><label for="bGap">쉼으로 보는 간격 (소리 모드: 이보다 오래 음이 없으면 쉰 것으로, 속도에 안 넣음)</label><div class="ctl"><input type="range" id="bGap" min="3" max="60" step="1"><output id="bGapOut"></output></div></div>
-      <div class="row"><label>속도 상한 — 그 손가락에 닿기까지 최소 간격 (ms, 0 = 끔)</label>
+      <div class="row" id="bNRow" hidden><label for="bNf"><input type="checkbox" id="bNf"> 잡음 거르기 (부딪히는 소리·목소리)</label></div>
+      <div class="row" id="bVRow" hidden><label for="bVSens">목소리 민감도 (잡음이 잡히면 올리기)</label><div class="ctl"><input type="range" id="bVSens" min="6" max="30" step="1"><output id="bVSensOut"></output></div></div>
+      <p class="note" id="bVNote">다 누른 순간과 앞 손가락을 다 뗀 순간에 짧게 말해 줘.</p>
+            <div class="row"><label for="bGap">쉼으로 보는 간격</label><div class="ctl"><input type="range" id="bGap" min="3" max="60" step="1"><output id="bGapOut"></output></div></div>
+      <div class="row"><label>손가락별 최소 간격 (ms, 0 = 끔)</label>
         <div class="checks blims">
           <label>1 <input type="number" id="bLim1" min="0" step="50" inputmode="numeric"></label>
           <label>2 <input type="number" id="bLim2" min="0" step="50" inputmode="numeric"></label>
@@ -375,24 +376,23 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
           <label>4 <input type="number" id="bLim4" min="0" step="50" inputmode="numeric"></label>
           <label>5 <input type="number" id="bLim5" min="0" step="50" inputmode="numeric"></label>
         </div></div>
-      <p class="note">방향별 기준 (앞 손가락 → 뒤 손가락, ms). 비워 두면 위의 손가락 기준을 써. 예: 4→3이 3→4보다 훨씬 느려야 하면 4행 3열만 크게.</p>
+      <p class="note">방향별 기준 (행 → 열, ms, 비우면 위 값)</p>
       <div class="dirgrid" id="bDirGrid"></div>
-      <div class="row"><label><input type="checkbox" id="bFx"> 효과음 (한 바퀴·1분마다, 경고)</label><button class="btn" id="bDirClear" type="button">방향별 기준 모두 지우기</button></div>
+      <div class="row"><label><input type="checkbox" id="bFx"> 효과음</label><button class="btn" id="bDirClear" type="button">방향별 기준 모두 지우기</button></div>
     </section>
     <section class="panel">
       <div class="panel-head"><h2>손 화면 (카메라)</h2></div>
-      <p class="note">손을 내려다보지 않고 화면으로 보며 연습하려고. 영상은 보기만 하고 저장하지 않아. 마이크와 따로라서 음 인식에는 영향이 없어. 창은 연습 화면에서 악보 옆(가로) 또는 아래(세로)에 붙어.</p>
+      <p class="note">영상은 보기만 하고 저장하지 않아.</p>
       <div class="row"><label>상태</label><div class="ctl"><span id="camState" class="muted"></span> <button class="btn" id="camPower" type="button">켜기</button> <button class="btn" id="camCheck" type="button">연결 확인</button></div></div>
       <div class="camcheck" id="camCheckOut" hidden></div>
-      <div class="row"><label for="camSel">카메라 (마지막으로 고른 걸 기억해)</label><div class="ctl"><select id="camSel"></select></div></div>
-      <div class="row"><label>해상도 (낮을수록 폰 부담이 적어)</label><div class="ctl"><div class="seg"><label><input type="radio" name="camres" value="low"><span>낮음</span></label><label><input type="radio" name="camres" value="mid"><span>보통</span></label><label><input type="radio" name="camres" value="high"><span>높음</span></label></div></div></div>
+      <div class="row"><label for="camSel">카메라</label><div class="ctl"><select id="camSel"></select></div></div>
+      <div class="row"><label>해상도</label><div class="ctl"><div class="seg"><label><input type="radio" name="camres" value="low"><span>낮음</span></label><label><input type="radio" name="camres" value="mid"><span>보통</span></label><label><input type="radio" name="camres" value="high"><span>높음</span></label></div></div></div>
       <div class="row"><label>창 크기</label><div class="ctl"><div class="seg"><label><input type="radio" name="camsize" value="0"><span>작게</span></label><label><input type="radio" name="camsize" value="1"><span>중간</span></label><label><input type="radio" name="camsize" value="2"><span>크게</span></label></div></div></div>
       <div class="row"><label for="camMirror"><input type="checkbox" id="camMirror"> 좌우 반전 (거울처럼)</label></div>
     </section>
-    <section class="panel">
-      <div class="panel-head"><h2>건반 소리 (소리 모드용)</h2></div>
-      <p class="note">소리 모드는 마이크로 음을 알아들어서, 쓰는 건반의 소리를 먼저 저장해 둬야 해. MIDI·목소리·무음 모드는 필요 없어.</p>
-      <div class="row"><label>건반 소리 세팅</label><div class="ctl"><button class="btn" id="toCal" type="button">건반 소리 세팅 열기</button></div></div>
+    <section class="panel" id="bSPanel">
+      <div class="panel-head"><h2>건반 소리 (소리 모드)</h2></div>
+      <div class="row"><label>쓰는 건반 소리 저장</label><div class="ctl"><button class="btn" id="toCal" type="button">건반 소리 세팅 열기</button></div></div>
     </section>
     <section class="panel">
       <div class="panel-head"><h2>앱</h2></div>
@@ -787,7 +787,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 7;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 8;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -809,6 +809,7 @@ function batrRange(){ const ks = [...new Set(batrStepKeys().flat())]; if (!ks.le
 function batrCalMiss(){ const list = bMiss.slice(); showView('cal'); (micOn ? Promise.resolve(true) : startMic()).then(ok => { if (ok){ calStart(list); renderCal(); } }); }
 function batrAdopt(c){
   if (!c || typeof c !== 'object') return;
+  bcfg.presets = Array.isArray(c.presets) ? c.presets.filter(presetOk).slice(0, 100).map(x => JSON.parse(JSON.stringify(x))) : [];
   bcfg.free = freeOk(c.free) ? c.free.map(st => st.map(x => ({m:x.m, f:x.f}))) : null;
   if (['p1','p2','c2','p3a','p3b','c3','p4'].includes(c.pat)) bcfg.pat = c.pat; else if (c.pat === 'custom') bcfg.pat = 'c2';
   if (typeof c.custom3 === 'string' && /^[1-5\-\s]{3,80}$/.test(c.custom3)) bcfg.custom3 = c.custom3;
@@ -828,6 +829,17 @@ function batrAdopt(c){
 }
 /* 왼손(v0.19): 오른손과 대칭. 오른손 자리(엄지 시, 도·레·미, 5번 파)를 뒤집으면 왼손은 엄지 파, 미·레·도, 5번 시 — 엄지에서 아래로 흰 건반 다섯 개.
    손마다 손 자리·손가락별 건반·속도 기준·보기 시작점을 따로 둔다(지금 손은 bcfg에, 다른 손은 bcfg.alt에). 세션에는 hand가 찍히고 기록은 지금 손 것만 보인다 */
+/* v0.08: 패턴 저장·불러오기. 손·단계·건반(4단계는 차례 전체)을 이름 붙여 둔다 */
+const presetOk = p => p && typeof p.name === 'string' && p.name.trim() && ['R','L'].includes(p.hand) && PAT_KO[p.pat] && (p.pat === 'p4' ? freeOk(p.data) : p.pat === 'c2' ? typeof p.data === 'string' && /^[1-5]{2,40}$/.test(p.data) : p.pat === 'c3' ? typeof p.data === 'string' && /^[1-5\-\s]{3,80}$/.test(p.data) : slotsOk(p.data));
+function presetNow(name){ const p = bcfg.pat; return {name, hand:bcfg.hand, pat:p, data:JSON.parse(JSON.stringify(p === 'p4' ? freeSteps() : p === 'c2' ? bcfg.custom : p === 'c3' ? bcfg.custom3 : curSlots())), ts:Date.now()}; }
+function presetSave(){ if (bS) return; const inp = $('bPresetName'), name = inp.value.trim().slice(0, 40) || (PAT_KO[bcfg.pat] + ' ' + (bcfg.hand === 'L' ? '왼손' : '오른손')); const x = presetNow(name);
+  if (!presetOk(x)) return; bcfg.presets = (bcfg.presets || []).filter(q => q.name !== name); bcfg.presets.push(x); inp.value = ''; save(); renderPresets(name); }
+function presetLoad(){ if (bS) return; const p = (bcfg.presets || []).find(q => q.name === $('bPreset').value); if (!p) return;
+  if (p.hand !== bcfg.hand) batrHand(p.hand); bcfg.pat = p.pat; const d = JSON.parse(JSON.stringify(p.data));
+  if (p.pat === 'p4'){ bcfg.free = d; freeSel = 0; freeOct = null; } else if (p.pat === 'c2') bcfg.custom = d; else if (p.pat === 'c3') bcfg.custom3 = d; else { bcfg.slotsBy = bcfg.slotsBy || {}; bcfg.slotsBy[p.pat] = d; slotOct = null; }
+  save(); renderBatrSet(); renderBatr(); }
+function presetDel(){ if (bS) return; const n = $('bPreset').value; if (!n || !confirm('「' + n + '」을 지울까?')) return; bcfg.presets = (bcfg.presets || []).filter(q => q.name !== n); save(); renderPresets(); }
+function renderPresets(sel){ const s = $('bPreset'), ps = bcfg.presets || [], cur = sel || s.value; s.replaceChildren(...(ps.length ? ps.map(p => el('option', {value:p.name}, p.name + ' · ' + (p.hand === 'L' ? '왼손' : '오른손') + ' · ' + PAT_KO[p.pat])) : [el('option', {value:''}, '저장한 패턴 없음')])); if (ps.some(p => p.name === cur)) s.value = cur; $('bPresetLoad').disabled = $('bPresetDel').disabled = !ps.length; }
 const B_PROF = ['thumb','fk','slotsBy','free','lim','dir','viewFrom'];
 const handOf = r => r.hand === 'L' ? 'L' : 'R';
 function batrHand(h){
@@ -1114,14 +1126,14 @@ function renderBatr(){
   const pat = bS ? bS.steps.map(st => stepLab(st, bS.slots)) : batrPat(), pos = bS ? bS.pos % pat.length : -1;
   const steps = bS ? bS.steps : batrSteps(), sl = bS ? bS.slots : curSlots();
   const items = steps.map((st, i) => { const it = sharpN(sl[st[0] - 1].m, sl[st[0] - 1].f); if (st.length > 1){ it.lab = st.map(x => sl[x - 1].f).join('·'); it.ch = st.slice(1).map(x => sharpN(sl[x - 1].m, sl[x - 1].f)); } return it; });
-  $('bPatName').textContent = PAT_KO[bcfg.pat] + ' ' + patStr() + ' · ' + (bcfg.hand === 'L' ? '왼손' : '오른손') + ' ' + sl.map((x, n) => (n + 1) + '=' + shortKo(x.m) + '(' + x.f + ')').join(' ') + ' · ' + (bcfg.sound ? '소리 모드' : bcfg.voice ? '목소리 모드' : bcfg.midi ? 'MIDI 모드' : '무음 모드');
+  $('bPatName').textContent = PAT_KO[bcfg.pat] + ' · ' + (bcfg.sound ? '소리 모드' : bcfg.voice ? '목소리 모드' : bcfg.midi ? 'MIDI 모드' : '무음 모드');
   /* 목소리 모드(v0.22): 색은 '지금 누르고 있는 음'에. 다음 음을 누른 뒤 앞 음을 뗄 때까지는 두 음을 같이 칠한다 — 시(누름) → 도 누름: 시·도 → 시 뗌: 도 → 레 누름: 도·레 → … */
   let hl = pos, dn = pos < 0 ? 0 : pos;
   if (bS && bS.voice && bS.pos > 0){ const L = pat.length, h = (bS.pos - 1) % L, r = (bS.pos - 2 + L) % L; hl = bS.vExp === 'r' ? [r, h] : h; dn = bS.vExp === 'r' && r < h ? r : h; }
   fillSeq($('bSeq'), items, dn, hl);
   drawStaff($('bStaff'), {ksig:0, measures:[{items, done:dn, cur:hl}]});
   const play = !!bS, cur = bS ? pat[pos] : null, prev = bS ? bS.lastF : null;
-  $('bNext').textContent = !bS ? '레가토로: 다음 손가락을 누른 뒤 앞 손가락을 떼. 손가락은 들어 올리지 말고, 증상·충동이 없는 속도로만.'
+  $('bNext').textContent = !bS ? ''
     : (prev && cur && prev !== cur ? (batrLim(prev, cur) > 0 ? prev + '→' + cur + ' 기준: ' + fmtMs(batrLim(prev, cur)) + '보다 천천히 (' + fmtMs(batrLim(prev, cur) * B_TOL) + ' 아래면 경고)' : prev + '→' + cur + ' · 증상·충동 없는 속도로') : cur + '번부터, 편한 속도로');
   if (bS && bS.voice){ const say = bS.vExp === 'p' ? '누를 때 말하기 — ' + cur + '번 ' + shortKo(seqKey(bS.pos)) : '뗄 때 말하기 — ' + pat[(bS.pos - 2 + pat.length * 4) % pat.length] + '번 떼기 (릴리즈)'; $('bNext').textContent = say + ' · ' + $('bNext').textContent; }
   $('bWarn').textContent = bWarn; $('bWarn').hidden = !bWarn; $('bMissBtn').hidden = !(bWarn && bMiss.length);
@@ -1185,7 +1197,7 @@ function renderFreeEd(){
     const n = freeSteps().length; freeSet(a => { a[freeSel] = [{m, f:guessF(m)}]; }); if (freeSel < n - 1){ freeSel++; renderFreeEd(); }   // 한 음으로 바꾸고 다음 차례로
   });
   const nav = kbNav(() => freeOct, v => { freeOct = v; renderFreeEd(); });
-  host.replaceChildren(chips, el('div', {class:'btnrow frbtns'}, add, del, left, right), el('p', {class:'note'}, freeAdd ? '음 추가 중: 건반을 누르면 이 차례에 음이 더해지고, 다시 누르면 빠져(최대 5음). 다 넣었으면 버튼을 한 번 더 눌러 끝내.' : '차례를 고르고 건반을 누르면 그 차례가 그 한 음으로 바뀌고 다음 차례로 넘어가. 겹음은 「음 추가」를 켜고 넣어. 음 옆 ✕로 뺄 수 있어.'), el('div', {class:'frnotes'}, addB), notes, nav, kb);
+  host.replaceChildren(chips, el('div', {class:'btnrow frbtns'}, add, del, left, right), el('p', {class:'note'}, freeAdd ? '건반을 누르면 이 차례에 음이 더해지거나 빠져 (최대 5음)' : '건반을 누르면 이 차례가 그 음으로 바뀌고 다음 차례로'), el('div', {class:'frnotes'}, addB), notes, nav, kb);
 }
 let slotSel = 0, slotOct = null;
 function slotSet(d, patch){ if (bS) return; const k = JSON.parse(JSON.stringify(curSlots())); k[d] = Object.assign({}, k[d], patch); if (!bcfg.slotsBy) bcfg.slotsBy = {}; bcfg.slotsBy[bcfg.pat] = k; save(); }
@@ -1200,17 +1212,17 @@ function renderSlotEd(){
   const marks = {}; for (const m of Object.keys(used)){ const u = used[m]; marks[m] = {lab:u.map(d => d + 1).join(','), f:sl[u[0]].f, sel:u.includes(slotSel)}; }
   const kb = kbPick(slotOct, marks, m => { slotSet(slotSel, {m}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); });
   const nav = kbNav(() => slotOct, v => { slotOct = v; renderSlotEd(); });
-  host.replaceChildren(chips, el('p', {class:'note'}, '바꿀 음을 누르고, 아래 건반 그림에서 건반을 눌러 줘. 손가락은 번호 버튼으로.'), fbar, nav, kb);
+  host.replaceChildren(chips, fbar, nav, kb);
 }
 function renderBatrSet(){
   $('bHand').value = bcfg.hand; $('bHand').disabled = !!bS;
   $('bPat').value = bcfg.pat; $('bCustom').value = bcfg.custom; $('bCustomRow').hidden = bcfg.pat !== 'c2'; $('bCustom3').value = bcfg.custom3; $('bCustom3Row').hidden = bcfg.pat !== 'c3';
   const p4 = bcfg.pat === 'p4'; $('bFreeRow').hidden = !p4; $('bFkRow').hidden = p4; $('bThumbRow').hidden = p4; $('bFillRow').hidden = p4; if (p4) renderFreeEd();
-  $('bPatNote').textContent = '칠 차례: ' + batrSteps().map(st => st.map(x => shortKo(curSlots()[x - 1].m)).join('')).join(' → ') + ' → 처음으로' + (chordClash().length ? ' · ⚠ 같은 손가락이 한 차례에 두 음을 맡았어(' + chordClash().join(', ') + ') — 음 1~5의 손가락을 바꿔 줘.' : '') + (hasChord() && bcfg.sound ? ' · 동시 누르기는 소리 모드에서 안 돼(MIDI·목소리·무음).' : '');
+  $('bPatNote').textContent = (p4 ? '' : '칠 차례: ' + batrSteps().map(st => st.map(x => shortKo(curSlots()[x - 1].m)).join('')).join(' → ') + ' → 처음으로') + (chordClash().length ? ' · ⚠ 같은 손가락이 한 차례에 두 음을 맡았어(' + chordClash().join(', ') + ') — 손가락을 바꿔 줘.' : '') + (hasChord() && bcfg.sound ? ' · 동시 누르기는 소리 모드에서 안 돼(MIDI·목소리·무음).' : '');
   const ts = batrThumbs(), sel = $('bThumb'); sel.replaceChildren(...ts.map(m => el('option', {value:String(m)}, noteKo(m) + ' (' + batrKeys(m).map(shortKo).join(' ') + ')'))); sel.value = String(batrThumb());
   if (bcfg.pat !== 'p4') renderSlotEd();
   for (const r of document.querySelectorAll('input[name=bsound]')) r.checked = r.value === (bcfg.sound ? '1' : bcfg.voice ? 'v' : bcfg.midi ? 'm' : '0');
-  $('bVRow').hidden = bcfg.sound || !bcfg.voice; $('bNRow').hidden = !bcfg.sound; $('bNf').checked = bcfg.nf; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
+  $('bVRow').hidden = $('bVNote').hidden = bcfg.sound || !bcfg.voice; $('bMRow').hidden = !(!bcfg.sound && !bcfg.voice && bcfg.midi); $('bSPanel').hidden = !bcfg.sound; renderPresets(); $('bNRow').hidden = !bcfg.sound; $('bNf').checked = bcfg.nf; $('bVSens').value = bcfg.vSens; $('bVSensOut').textContent = bcfg.vSens + 'dB';
   $('bGap').value = bcfg.restGap; $('bGapOut').textContent = bcfg.restGap + '초';
   for (const d of [1,2,3,4,5]) $('bLim' + d).value = bcfg.lim[d];
   $('bFx').checked = bcfg.fx;
@@ -1248,7 +1260,7 @@ function renderBatrLog(){
 }
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
-  $('bAbort').addEventListener('click', batrAbort); $('bMissBtn').addEventListener('click', batrCalMiss); $('midiCheck').addEventListener('click', midiCheck);
+  $('bAbort').addEventListener('click', batrAbort); $('bMissBtn').addEventListener('click', batrCalMiss); $('bPresetSave').addEventListener('click', presetSave); $('bPresetLoad').addEventListener('click', presetLoad); $('bPresetDel').addEventListener('click', presetDel); $('midiCheck').addEventListener('click', midiCheck);
   $('bNf').addEventListener('change', () => { if (bS){ $('bNf').checked = bcfg.nf; return; } bcfg.nf = $('bNf').checked; save(); });
   $('bUndo').addEventListener('click', vUndo);
   $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
@@ -2503,7 +2515,7 @@ $('loSel').addEventListener('change', rangeChanged); $('octSel').addEventListene
 $('navCal').addEventListener('click', async () => { if (view === 'cal'){ showView('train'); return; } showView('cal'); if (!micOn){ await startMic(); renderCal(); } });
 $('navSet').addEventListener('click', () => showView(view === 'set' ? 'train' : 'set'));
 $('navBatr').addEventListener('click', () => showView(view === 'batr' || view === 'bset' ? 'train' : 'batr'));
-$('bToSet').addEventListener('click', () => showView('bset')); $('bsBack').addEventListener('click', () => showView('batr'));
+
 batrWire();
 $('navLog').addEventListener('click', () => { if (view === 'log'){ showView('train'); return; } renderResults(lastRec || sessions[sessions.length - 1] || null); showView('log'); });
 $('closeSet').addEventListener('click', () => showView('train'));
