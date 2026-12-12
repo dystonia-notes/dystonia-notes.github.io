@@ -232,6 +232,7 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .btn.small{padding:4px 10px;font-size:13px}
 .bh{color:var(--muted)}
 #vBatr .staff{flex:1 1 auto;min-height:90px;max-height:none}
+.hidrow td{opacity:.45}.hidrow td:first-child{opacity:1}
 .bspeed{text-align:center;font-family:var(--mono);font-weight:700;font-size:30px;line-height:1;min-height:30px;color:var(--ok)}.bspeed.bad{color:var(--bad)}
 #vBatr .stage{gap:4px}
 #vBatr .seqrow{display:none}   /* v0.09: 칩 줄은 악보와 겹쳐서 빼고 악보를 크게 */
@@ -793,7 +794,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 16;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 17;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1165,7 +1166,8 @@ function renderBatr(){
   const wk = batrWeeks(); $('bWeek').textContent = (bcfg.hand === 'L' ? '왼손 · ' : '오른손 · ') + wk;
 }
 const bMine = () => batrSessions.filter(r => handOf(r) === bcfg.hand);
-const bVis = () => bMine().filter(r => r.ts >= (bcfg.viewFrom || 0));
+const bVisAll = () => bMine().filter(r => r.ts >= (bcfg.viewFrom || 0));
+const bVis = () => bVisAll().filter(r => !r.hide);   // v0.17: 세션마다 그래프·통계에서 뺄 수 있다(기록은 남김)
 function batrWeeks(){
   const vs = bVis(); if (!vs.length) return '첫 BATR 세션 전';
   const first = vs[0].ts, days = Math.floor((Date.now() - first) / 86400000), today = new Date().toDateString();
@@ -1254,7 +1256,7 @@ function renderBatrSet(){
 function renderBatrLog(){
   const host = $('bLog'); if (!host) return; host.replaceChildren();
   // 기록 리셋(v0.18): 보이는 기록만 비운다. 세션은 그대로 남고 '숨긴 기록 다시 보기'로 되돌린다
-  const vis = bVis(), hidden = bMine().length - vis.length, ctl = el('div', {class:'row'});
+  const vis = bVis(), hidden = bMine().length - bVisAll().length, ctl = el('div', {class:'row'});
   const rb = el('button', {class:'btn', type:'button'}, '기록 리셋 (보이는 기록만 비움)'); rb.addEventListener('click', () => { if (bS) return; if (!confirm('보이는 BATR 기록을 비울까? 기록은 그대로 남고, 나중에 다시 볼 수 있어.')) return; bcfg.viewFrom = Date.now(); save(); renderBatrLog(); renderBatr(); }); ctl.append(rb);
   if (hidden){ const ub = el('button', {class:'btn ghost', type:'button'}, '숨긴 기록 다시 보기 (' + hidden + '세션)'); ub.addEventListener('click', () => { bcfg.viewFrom = 0; save(); renderBatrLog(); renderBatr(); }); ctl.append(ub); }
   host.append(ctl);
@@ -1271,8 +1273,8 @@ function renderBatrLog(){
   const ser = [1,2,3,4,5].map(d => ({name:FINGER[FKEY[d]], color:'var(--f-' + FKEY[d] + ')', values:rsS.map(r => r.fing[d] ? r.fing[d].iki : null)})).filter(x => x.values.some(v => v != null));
   for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name)); }
   lineChart($('chBF'), ser, rsS.map(r => fmtDate(r.ts)), '소리 모드 세션을 마치면 쌓여.', {join:true});
-  const t = el('table'), hr = el('tr'); ['세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','겹침 평균±편차','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
-  for (const r of vis.slice().reverse().slice(0, 60)) t.append(el('tr', null, ...[fmtDate(r.ts), r.sound ? '소리' : r.voice ? '목소리' : r.midi ? 'MIDI' : '무음', (PAT_KO[r.stage] ? PAT_KO[r.stage] + ' ' : '') + r.pat, Math.round(r.dur / 60) + '분', r.sound || r.voice || r.midi ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound || r.voice || r.midi ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound || r.voice || r.midi ? msd(r.pAll) : '–', r.voice || r.midi ? msd(r.oAll) : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v))));
+  const t = el('table'), hr = el('tr'); ['그래프','세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','겹침 평균±편차','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+  for (const r of bVisAll().slice().reverse().slice(0, 60)){ const hb = el('button', {type:'button', class:'btn small' + (r.hide ? '' : ' ghost')}, r.hide ? '넣기' : '빼기'); hb.addEventListener('click', () => { if (bS) return; r.hide = !r.hide; if (!r.hide) delete r.hide; save(); renderBatrLog(); }); t.append(el('tr', r.hide ? {class:'hidrow'} : null, el('td', null, hb), ...[fmtDate(r.ts), r.sound ? '소리' : r.voice ? '목소리' : r.midi ? 'MIDI' : '무음', (PAT_KO[r.stage] ? PAT_KO[r.stage] + ' ' : '') + r.pat, Math.round(r.dur / 60) + '분', r.sound || r.voice || r.midi ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound || r.voice || r.midi ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound || r.voice || r.midi ? msd(r.pAll) : '–', r.voice || r.midi ? msd(r.oAll) : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v)))); }
   // 전환별(마지막 세션)
   const last = vis.filter(r => (r.sound || r.voice || r.midi) && Object.keys(r.trans || {}).length).slice(-1)[0];
   host.append(el('div', {class:'blk'}, el('h3', null, '세션 목록'), el('div', {class:'scroll'}, t)));
