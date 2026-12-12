@@ -274,8 +274,9 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .camdock .camctl{position:absolute;right:6px;top:6px;display:flex;gap:4px;opacity:.85}
 .camdock .camctl button{min-height:30px;padding:2px 9px;font-size:12.5px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff}
 .slchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
-.slchip{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:5px 8px;border-radius:10px;border:2px solid var(--line);background:var(--raise);font:inherit;cursor:pointer;line-height:1.25}
-.slchip b{font-size:12px;color:var(--muted)} .slchip span{font-size:17px;font-weight:700} .slchip i{font-style:normal;font-size:12px;font-weight:600}
+.slchip{display:flex;flex-direction:column;align-items:center;min-width:38px;padding:1px 4px;border-radius:7px;border:2px solid var(--line);background:var(--raise);font:inherit;cursor:pointer;line-height:1.15}
+.slchip b{font-size:9px;color:var(--muted);font-weight:500} .slchip span{font-size:13px;font-weight:700} .slchip i{font-style:normal;font-size:10px;font-weight:700}
+.slchips{gap:4px !important}
 .slchip.f1 i{color:var(--f-thumb)}.slchip.f2 i{color:var(--f-index)}.slchip.f3 i{color:var(--f-middle)}.slchip.f4 i{color:var(--f-ring)}.slchip.f5 i{color:var(--f-pinky)}
 .slchip.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .slfing{display:flex;align-items:center;gap:6px;margin:6px 0}.slfing span{font-size:13.5px;color:var(--muted);margin-right:4px}
@@ -789,7 +790,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 10;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 11;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1193,16 +1194,16 @@ function renderFreeEd(){
   right.addEventListener('click', () => { if (freeSel >= fs.length - 1) return; freeSet(a => { [a[freeSel + 1], a[freeSel]] = [a[freeSel], a[freeSel + 1]]; freeSel++; }); });
   const cur = fs[freeSel] || [];
   const notes = el('div', {class:'frnotes'}, el('span', {class:'muted'}, freeSel + 1 + '번째 차례:'), ...cur.map((x, j) => { const rm = el('button', {type:'button', class:'ffx', title:'이 음 빼기'}, '✕'); rm.disabled = cur.length < 2; rm.addEventListener('click', () => freeSet(a => { if (a[freeSel].length > 1) a[freeSel].splice(j, 1); }));
-    return el('span', {class:'frnote'}, el('b', null, noteKo(x.m)), ...[1,2,3,4,5].map(f => { const b = el('button', {type:'button', class:'ffb f' + f + (x.f === f ? ' on' : '')}, String(f)); b.addEventListener('click', () => freeSet(a => { a[freeSel][j].f = f; })); return b; }), rm); }));
+    return el('span', {class:'frnote'}, el('b', null, noteKo(x.m)), ...[1,2,3,4,5].map(f => { const b = el('button', {type:'button', class:'ffb f' + f + (x.f === f ? ' on' : '')}, String(f)); b.addEventListener('click', () => { const n = freeSteps().length; freeSet(a => { a[freeSel][j].f = f; }); if (!freeAdd && cur.length === 1 && freeSel < n - 1){ freeSel++; renderFreeEd(); } }); return b; }), rm); }));   // v0.11: 건반 → 손가락 → 다음 차례
   const addB = el('button', {type:'button', class:'btn small' + (freeAdd ? ' on' : ''), 'aria-pressed':String(freeAdd)}, freeAdd ? '＋ 음 추가 켜짐 (끝내기)' : '＋ 음 추가 (겹음)');
   addB.addEventListener('click', () => { freeAdd = !freeAdd; renderFreeEd(); });
   const marks = {}; fs.forEach((st, i) => st.forEach(x => { if (i === freeSel || !marks[x.m]) marks[x.m] = {lab:String(x.f), f:x.f, sel:i === freeSel}; }));
   const kb = kbPick(freeOct, marks, m => {
     if (freeAdd){ freeSet(a => { const st = a[freeSel], j = st.findIndex(x => x.m === m); if (j >= 0){ if (st.length > 1) st.splice(j, 1); } else if (st.length < 5){ st.push({m, f:guessF(m)}); st.sort((p, q) => p.m - q.m); } }); return; }
-    const n = freeSteps().length; freeSet(a => { a[freeSel] = [{m, f:guessF(m)}]; }); if (freeSel < n - 1){ freeSel++; renderFreeEd(); }   // 한 음으로 바꾸고 다음 차례로
+    freeSet(a => { a[freeSel] = [{m, f:guessF(m)}]; });   // 한 음으로 바꾸고, 손가락을 누르면 다음 차례로
   });
   const nav = kbNav(() => freeOct, v => { freeOct = v; renderFreeEd(); });
-  host.replaceChildren(chips, el('div', {class:'btnrow frbtns'}, add, del, left, right), el('p', {class:'note'}, freeAdd ? '건반을 누르면 이 차례에 음이 더해지거나 빠져 (최대 5음)' : '건반을 누르면 이 차례가 그 음으로 바뀌고 다음 차례로'), el('div', {class:'frnotes'}, addB), notes, nav, kb);
+  host.replaceChildren(chips, nav, kb, notes, el('div', {class:'btnrow frbtns'}, addB, add, del, left, right), el('p', {class:'note'}, freeAdd ? '건반을 누르면 이 차례에 음이 더해지거나 빠져 (최대 5음)' : '건반 → 손가락 번호를 누르면 다음 차례로'));
 }
 let slotSel = 0, slotOct = null;
 function slotSet(d, patch){ if (bS) return; const k = JSON.parse(JSON.stringify(curSlots())); k[d] = Object.assign({}, k[d], patch); if (!bcfg.slotsBy) bcfg.slotsBy = {}; bcfg.slotsBy[bcfg.pat] = k; save(); }
@@ -1212,12 +1213,12 @@ function renderSlotEd(){
   const chips = el('div', {class:'slchips'}, ...sl.map((x, d) => { const b = el('button', {type:'button', class:'slchip f' + x.f + (d === slotSel ? ' on' : '')}, el('b', null, '음' + (d + 1)), el('span', null, noteKo(x.m)), el('i', null, x.f + '번'));
     b.addEventListener('click', () => { slotSel = d; renderSlotEd(); }); return b; }));
   const fbar = el('div', {class:'slfing'}, el('span', null, '음' + (slotSel + 1) + ' 손가락'), ...[1,2,3,4,5].map(f => { const b = el('button', {type:'button', class:'f' + f + (sl[slotSel].f === f ? ' on' : '')}, String(f));
-    b.addEventListener('click', () => { slotSet(slotSel, {f}); renderBatrSet(); renderBatr(); }); return b; }));
+    b.addEventListener('click', () => { slotSet(slotSel, {f}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); }); return b; }));
   const used = {}; sl.forEach((x, d) => { (used[x.m] = used[x.m] || []).push(d); });
   const marks = {}; for (const m of Object.keys(used)){ const u = used[m]; marks[m] = {lab:u.map(d => d + 1).join(','), f:sl[u[0]].f, sel:u.includes(slotSel)}; }
-  const kb = kbPick(slotOct, marks, m => { slotSet(slotSel, {m}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); });
+  const kb = kbPick(slotOct, marks, m => { slotSet(slotSel, {m}); renderBatrSet(); renderBatr(); });
   const nav = kbNav(() => slotOct, v => { slotOct = v; renderSlotEd(); });
-  host.replaceChildren(chips, fbar, nav, kb);
+  host.replaceChildren(chips, nav, kb, fbar);
 }
 function renderBatrSet(){
   $('bHand').value = bcfg.hand; $('bHand').disabled = !!bS;
