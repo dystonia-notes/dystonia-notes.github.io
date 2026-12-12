@@ -231,7 +231,9 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .bask{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:2px solid var(--accent);border-radius:12px}
 .btn.small{padding:4px 10px;font-size:13px}
 .bh{color:var(--muted)}
-#vBatr .staff{flex:1 1 auto;min-height:200px;max-height:none}
+#vBatr .staff{flex:1 1 auto;min-height:90px;max-height:none}
+.bspeed{text-align:center;font-family:var(--mono);font-weight:700;font-size:30px;line-height:1;min-height:30px;color:var(--ok)}.bspeed.bad{color:var(--bad)}
+#vBatr .stage{gap:4px}
 #vBatr .seqrow{display:none}   /* v0.09: 칩 줄은 악보와 겹쳐서 빼고 악보를 크게 */
 .blims input{width:76px}
 .dirgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:520px;margin:4px 0 10px}
@@ -333,7 +335,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="seqhead"><span id="bPatName"></span></div>
       <div class="seqrow"><div class="seq" id="bSeq"></div></div>
       <div class="staff" id="bStaff"></div>
-      <p class="heard"><span id="bNext"></span> <span class="bh" id="bHeard"></span></p>
+      <div class="bspeed" id="bSpeed"></div>
+      <p class="heard"><span id="bNext"></span> <span class="bh" id="bHeard"></span> <button class="btn small" id="bRecal" type="button" hidden></button></p>
       <div id="bVMeter" class="vmeter" hidden><b><i></i><u></u></b><span></span></div>
     </section>
     <div class="camslot" id="bCamSlot"></div>
@@ -790,7 +793,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 13;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 14;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1038,6 +1041,12 @@ function batrPendTick(){
 }
 function batrJudge(ev, nf){
   if (!bS || !bS.sound) return;
+  if (bS.recal != null){   /* v0.14: 연습 중 그 자리에서 건반 소리 다시 저장 */
+    const rm = bS.recal, r = calFeed(rm, bS.rc, ev); if (!r) return;
+    if (r.done){ bS.recal = null; bS.missM = null; bS.lastT = null; bHeard = noteKo(rm) + ' 소리를 다시 저장했어 — 이어서 쳐'; }
+    else bHeard = r.msg || (noteKo(rm) + ' 건반을 한 번 더 눌러 줘');
+    renderBatrHeard(); return;
+  }
   const pat = batrPat(), f = pat[bS.pos % pat.length], m = seqKey(bS.pos), ei = m - cfg.lo, sims = simsOf(ev.feat);
   /* v0.13: 순서가 정해진 연습이라, '가장 닮은 건반'은 이 패턴에 쓰는 건반들 중에서만 고른다(검은 건반이 옆 흰 건반에 밀리는 것 줄이기) */
   const cand = [...new Set(batrStepKeys().flat())].map(k => k - cfg.lo).filter(i => i >= 0 && i < sims.length);
@@ -1061,7 +1070,7 @@ function batrJudge(ev, nf){
   }
   /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
   bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs), nf ? [nf.drop, nf.tPk, nf.regrow, nf.lift] : null);   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
-  if (!ok || echo){ if (!ev.weak) bHeard = '다른 소리로 들렸어(' + noteKo(cfg.lo + best) + ') — 무시'; renderBatrHeard(); return; }
+  if (!ok || echo){ if (!ev.weak && !echo){ bHeard = noteKo(m) + '(으)로 안 들렸어 — 무시'; bS.missM = m; } renderBatrHeard(); return; }
   batrAdvance(f, m, ev.t * 1000);
 }
 function batrAdvance(f, m, tms){
@@ -1075,10 +1084,10 @@ function batrAdvance(f, m, tms){
     const lim = batrLim(a, f);
     if (lim > 0 && iv < lim * B_TOL){ X.warn++; bS.warn++; bWarn = transTxt(transKey(a, f)) + ' 더 느리게: 기준 ' + fmtMs(lim) + ' (경고는 ' + fmtMs(lim * B_TOL) + ' 아래), 지금 ' + fmtMs(iv); bWarnAt = Date.now(); bfx.warn(); flashStage(); }
     else if (Date.now() - bWarnAt > 4000) bWarn = '';
-    bS.lastIv = {k, iv};
+    bS.lastIv = {k, iv, bad:lim > 0 && iv < lim * B_TOL};
   }
   bHeard = noteKo(m) + ' (' + labTxt(f) + ')' + (iv != null ? ' · ' + fmtMs(iv) : '');
-  bS.prevF = bS.lastF; bS.lastF = f; bS.lastM = m; bS.lastT = tms; bS.pos++;
+  bS.missM = null; bS.prevF = bS.lastF; bS.lastF = f; bS.lastM = m; bS.lastT = tms; bS.pos++;
   if (bS.pos % batrPat().length === 0){ bS.cycles = (bS.cycles || 0) + 1; const n = bS.cycles; setTimeout(() => bfx.cycle(n), 150); }
   renderBatr();
 }
@@ -1128,7 +1137,10 @@ function renderBatrClock(){
   const idle = bS.lastT == null ? 0 : bS.midi ? performance.now() - bS.lastT : bS.voice ? V.n / V.fs * 1000 - bS.lastT : bS.sound && det ? (det.samples() / det.fs) * 1000 - bS.lastT : 0;
   $('bPhase').textContent = (bS.sound || bS.voice || bS.midi) && idle > bcfg.restGap * 1000 ? '쉬는 중 ' + Math.floor(idle / 1000) + '초' : ''; $('bPhase').className = 'bphase rest';
 }
-function renderBatrHeard(){ const h = $('bHeard'); if (h) h.textContent = bHeard ? '· 들림: ' + bHeard : ''; }
+function renderBatrHeard(){ const h = $('bHeard'); if (h) h.textContent = bHeard ? '· 들림: ' + bHeard : '';
+  const rb = $('bRecal'); if (rb){ const m = bS && bS.sound && bS.recal == null ? bS.missM : null; rb.hidden = m == null; if (m != null) rb.textContent = noteKo(m) + ' 소리 다시 저장'; }
+  const sp = $('bSpeed'); if (sp){ const li = bS && bS.lastIv; sp.textContent = li ? fmtMs(li.iv) : ''; sp.classList.toggle('bad', !!(li && li.bad)); } }
+function batrRecal(){ if (!bS || bS.missM == null) return; bS.recal = bS.missM; bS.rc = {hits:[], rej:{}, lastT:-1}; bHeard = noteKo(bS.recal) + ' 건반을 보통 세기로 ' + CAL_N + '번 눌러 줘'; renderBatrHeard(); }
 function renderBatr(){
   if (!$('vBatr')) return;
   const pat = bS ? bS.steps.map(st => stepLab(st, bS.slots)) : batrPat(), pos = bS ? bS.pos % pat.length : -1;
@@ -1268,7 +1280,7 @@ function renderBatrLog(){
 }
 function batrWire(){
   $('bStart').addEventListener('click', batrStart); $('bEnd').addEventListener('click', batrEnd);
-  $('bAbort').addEventListener('click', batrAbort); $('bMissBtn').addEventListener('click', batrCalMiss); $('bPresetSave').addEventListener('click', presetSave); $('bPresetLoad').addEventListener('click', presetLoad); $('bPresetDel').addEventListener('click', presetDel); $('midiCheck').addEventListener('click', midiCheck);
+  $('bAbort').addEventListener('click', batrAbort); $('bMissBtn').addEventListener('click', batrCalMiss); $('bRecal').addEventListener('click', batrRecal); $('bPresetSave').addEventListener('click', presetSave); $('bPresetLoad').addEventListener('click', presetLoad); $('bPresetDel').addEventListener('click', presetDel); $('midiCheck').addEventListener('click', midiCheck);
   $('bNf').addEventListener('change', () => { if (bS){ $('bNf').checked = bcfg.nf; return; } bcfg.nf = $('bNf').checked; save(); });
   $('bUndo').addEventListener('click', vUndo);
   $('bVSens').addEventListener('input', () => { bcfg.vSens = +$('bVSens').value; $('bVSensOut').textContent = bcfg.vSens + 'dB'; saveCfgSoon(); });
