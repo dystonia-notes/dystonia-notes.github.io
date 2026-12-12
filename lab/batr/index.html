@@ -790,7 +790,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 12;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 13;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1039,7 +1039,9 @@ function batrPendTick(){
 function batrJudge(ev, nf){
   if (!bS || !bS.sound) return;
   const pat = batrPat(), f = pat[bS.pos % pat.length], m = seqKey(bS.pos), ei = m - cfg.lo, sims = simsOf(ev.feat);
-  let best = 0; for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
+  /* v0.13: 순서가 정해진 연습이라, '가장 닮은 건반'은 이 패턴에 쓰는 건반들 중에서만 고른다(검은 건반이 옆 흰 건반에 밀리는 것 줄이기) */
+  const cand = [...new Set(batrStepKeys().flat())].map(k => k - cfg.lo).filter(i => i >= 0 && i < sims.length);
+  let best = cand.length ? cand[0] : 0; if (cand.length){ for (const i of cand) if (sims[i] > sims[best]) best = i; } else for (let i = 1; i < sims.length; i++) if (sims[i] > sims[best]) best = i;
   const lfs = featLfs(ev.feat), se = sims[ei] || 0, jn = judgeNew(lfs, tlfs, ei, bS.lastM != null ? [bS.lastM - cfg.lo] : []);
   /* v0.27: 느슨한 판정에는 '도드라짐' 조건을 붙인다. 부딪히는 소리·목소리는 여러 건반과 고르게 조금씩 닮아서,
      기대한 음의 닮음이 나머지 건반들의 가운데값보다 0.15 넘게 높아야(=그 음만 도드라져야) 받는다. '약한' 소리는 느슨한 판정에서 뺀다 */
@@ -1051,7 +1053,7 @@ function batrJudge(ev, nf){
      기대한 쪽(앞 음보다 높이/낮이)에 있고 기대한 건반과 가까우면(4반음 안) 다음 음으로 받는다 — 순서가 정해진 BATR이라 가능한 너그러움 */
   const held = bS.lastM;
   if (!ok && !echo && held != null && held !== m && !ev.weak){
-    const rk = []; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k === held || Math.abs(k - held) === 12) continue; rk.push(i); }
+    const rk = []; for (const i of (cand.length ? cand : sims.map((_, j) => j))){ const k = cfg.lo + i; if (k === held || Math.abs(k - held) === 12) continue; rk.push(i); }
     rk.sort((a, b) => sims[b] - sims[a]);
     const b2 = rk.length ? rk[0] : -1, bm = cfg.lo + b2, dir = Math.sign(m - held);
     // v0.26: 앞 음을 뺀 순위에서 기대한 음이 3위 안이면 받는다(더 느슨하게). 또는 1위가 기대한 쪽 4반음 안
@@ -1684,7 +1686,10 @@ function calStart(list){ calQ = list.slice(); calTotal = calQ.length; calSt = {h
 /* 한 건반의 소리 모으기(세팅 화면과 훈련 중 저장이 같이 쓴다). st = {hits, rej, lastT}. 돌려주는 것: null(무시) | {done} | {msg} */
 function calFeed(m, st, ev){
   if (ev.weak || ev.t - st.lastT < 0.25) return null;   // 건반을 뗄 때 생기는 잔향 변화가 한 번 더 잡히는 것을 막는다
-  st.lastT = ev.t; st.hits.push({feat:ev.feat, midi:ev.midi});
+  st.lastT = ev.t;
+  /* v0.13: 소음이 건반 소리로 저장되는 것 막기 — 들린 높이(옥타브 무시)가 저장할 건반과 반음 하나 넘게 어긋나면(옥타브+5도 오인은 허용) 받지 않는다 */
+  const pcd = (((ev.midi - m) % 12) + 12) % 12; if (![0, 1, 11, 5, 7].includes(pcd)) return {msg:noteKo(m) + ' 건반 소리가 아닌 것 같아서 넘겼어. ' + noteKo(m) + ' 건반을 한 번 더 눌러 줘.'};
+  st.hits.push({feat:ev.feat, midi:ev.midi});
   if (st.hits.length < CAL_N) return {msg:''};
   let grp = null;
   for (const h of st.hits){ const g = st.hits.filter(x => featSim(x.feat, h.feat) >= CAL_SAME); if (!grp || g.length > grp.length) grp = g; }
@@ -1711,6 +1716,15 @@ function calEvent(ev){
     const k = calMap[cfg.lo + b]; if (ok && k){ k.classList.remove('heardk'); void k.offsetWidth; k.classList.add('heardk'); }
     return;
   }
+  /* v0.13: 부딪히는 소리·목소리는 소리 모양(0.16초)을 보고 먼저 거른다 */
+  if (det && det.levels && typeof nfLook === 'function'){
+    const s0 = Math.round(ev.t * det.fs);
+    setTimeout(() => { if (!det || calKey() !== m) return; const nf = nfLook(s0), vo = nf && (nf.tPk > 100 || nf.regrow >= 5); if (nf && (nf.knock || vo)){ calMsg = (nf.knock ? '부딪히는 소리' : '목소리') + '로 보고 넘겼어. ' + noteKo(m) + ' 건반을 눌러 줘.'; renderCal(); return; } calApply(m, ev); }, 220);
+    return;
+  }
+  calApply(m, ev);
+}
+function calApply(m, ev){
   const r = calFeed(m, calSt, ev); if (!r) return;
   calMsg = r.msg || ''; if (r.done) calQ.shift();
   calHits = calSt.hits; renderCal();
