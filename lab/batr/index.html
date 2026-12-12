@@ -793,7 +793,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 15;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 16;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1141,7 +1141,7 @@ function renderBatrClock(){
 }
 function renderBatrHeard(){ const h = $('bHeard'); if (h) h.textContent = bHeard ? '· 들림: ' + bHeard : '';
   const rb = $('bRecal'); if (rb){ const m = bS && bS.sound && bS.recal == null ? bS.missM : null; rb.hidden = m == null; if (m != null) rb.textContent = noteKo(m) + ' 소리 다시 저장'; }
-  const sp = $('bSpeed'); if (sp){ const li = bS && bS.lastIv; sp.textContent = li ? fmtMs(li.iv) : ''; sp.classList.toggle('bad', !!(li && li.bad)); } }
+  const sp = $('bSpeed'); if (sp){ const li = bS && bS.lastIv; sp.textContent = li ? fmtMs(li.iv) + ' · ' + Math.round(60000 / li.iv) + '회/분' : ''; sp.classList.toggle('bad', !!(li && li.bad)); } }
 function batrRecal(){ if (!bS || bS.missM == null) return; bS.recal = bS.missM; bS.rc = {hits:[], rej:{}, lastT:-1}; bHeard = noteKo(bS.recal) + ' 건반을 보통 세기로 ' + CAL_N + '번 눌러 줘'; renderBatrHeard(); }
 function renderBatr(){
   if (!$('vBatr')) return;
