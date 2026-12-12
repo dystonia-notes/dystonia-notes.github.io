@@ -793,7 +793,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 14;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 15;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1031,18 +1031,14 @@ function batrPendTick(){
   if (!bS || !det) return;
   while (bS.pend.length && det.samples() >= bS.pend[0].s0 + 0.16 * det.fs){
     const p = bS.pend.shift(), nf = nfLook(p.s0);
-    if (nf && (nf.knock || nf.voice)){
-      bLog('x', Date.now() - bS.t0, +p.ev.t.toFixed(3), nf.knock ? 'k' : 'v', nf.drop, nf.tPk, nf.regrow, nf.lift);
-      if (!p.ev.weak){ bHeard = (nf.knock ? '부딪히는 소리' : '목소리') + '로 보고 넘겼어'; renderBatrHeard(); }
-      continue;
-    }
-    batrJudge(p.ev, nf);
+    batrJudge(p.ev, nf);   // v0.15: 잡음 판정은 batrJudge 안에서 — 기대한 건반과 또렷이 닮았으면 잡음 표시가 있어도 받는다
   }
 }
 function batrJudge(ev, nf){
   if (!bS || !bS.sound) return;
   if (bS.recal != null){   /* v0.14: 연습 중 그 자리에서 건반 소리 다시 저장 */
-    const rm = bS.recal, r = calFeed(rm, bS.rc, ev); if (!r) return;
+    const rm = bS.recal; if (nf && (nf.knock || nf.tPk > 100 || nf.regrow >= 5)){ bHeard = (nf.knock ? '부딪히는 소리' : '목소리') + '로 보고 넘겼어 — ' + noteKo(rm) + ' 건반을 눌러 줘'; renderBatrHeard(); return; }
+    const r = calFeed(rm, bS.rc, ev); if (!r) return;
     if (r.done){ bS.recal = null; bS.missM = null; bS.lastT = null; bHeard = noteKo(rm) + ' 소리를 다시 저장했어 — 이어서 쳐'; }
     else bHeard = r.msg || (noteKo(rm) + ' 건반을 한 번 더 눌러 줘');
     renderBatrHeard(); return;
@@ -1057,6 +1053,12 @@ function batrJudge(ev, nf){
   const others = []; for (let i = 0; i < sims.length; i++){ const k = cfg.lo + i; if (k !== bS.lastM && (bS.lastM == null || Math.abs(k - bS.lastM) !== 12)) others.push(sims[i]); }
   others.sort((a, b) => a - b); const med = others.length ? others[Math.floor(others.length / 2)] : 0, stand = se - med >= 0.15;
   let ok = (best === ei && se >= 0.4 && stand) || jn.kind === 'ok' || (jn.kind === 'unsure' && se >= 0.3 && stand && !ev.weak), leg = 0;
+  const strong = best === ei && se >= 0.5 && stand;   // 기대한 건반 소리와 또렷이 닮음
+  if (nf && (nf.knock || nf.voice) && !strong && !bS.recal){
+    bLog('x', Date.now() - bS.t0, +ev.t.toFixed(3), nf.knock ? 'k' : 'v', nf.drop, nf.tPk, nf.regrow, nf.lift, Math.round(se * 100));
+    if (!ev.weak){ bHeard = (nf.knock ? '부딪히는 소리' : '목소리') + '로 보고 넘겼어'; bS.missM = m; renderBatrHeard(); }
+    return;
+  }
   const echo = bS.lastM === m && bS.lastT != null && ev.t * 1000 - bS.lastT < 250;
   /* 레가토(v0.23): 앞 음이 아직 울리는 중이라 새 음이 앞 음에 묻히기 쉽다. 앞 음(과 그 옥타브)을 빼고 가장 닮은 건반이
      기대한 쪽(앞 음보다 높이/낮이)에 있고 기대한 건반과 가까우면(4반음 안) 다음 음으로 받는다 — 순서가 정해진 BATR이라 가능한 너그러움 */
