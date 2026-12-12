@@ -790,7 +790,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 11;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 12;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1200,10 +1200,10 @@ function renderFreeEd(){
   const marks = {}; fs.forEach((st, i) => st.forEach(x => { if (i === freeSel || !marks[x.m]) marks[x.m] = {lab:String(x.f), f:x.f, sel:i === freeSel}; }));
   const kb = kbPick(freeOct, marks, m => {
     if (freeAdd){ freeSet(a => { const st = a[freeSel], j = st.findIndex(x => x.m === m); if (j >= 0){ if (st.length > 1) st.splice(j, 1); } else if (st.length < 5){ st.push({m, f:guessF(m)}); st.sort((p, q) => p.m - q.m); } }); return; }
-    freeSet(a => { a[freeSel] = [{m, f:guessF(m)}]; });   // 한 음으로 바꾸고, 손가락을 누르면 다음 차례로
+    const n = freeSteps().length; freeSet(a => { a[freeSel] = [{m, f:guessF(m)}]; }); if (freeSel < n - 1){ freeSel++; renderFreeEd(); }   // v0.12: 건반만 쭉, 손가락만 쭉 — 둘 다 누르면 다음 차례로
   });
   const nav = kbNav(() => freeOct, v => { freeOct = v; renderFreeEd(); });
-  host.replaceChildren(chips, nav, kb, notes, el('div', {class:'btnrow frbtns'}, addB, add, del, left, right), el('p', {class:'note'}, freeAdd ? '건반을 누르면 이 차례에 음이 더해지거나 빠져 (최대 5음)' : '건반 → 손가락 번호를 누르면 다음 차례로'));
+  host.replaceChildren(chips, nav, kb, notes, el('div', {class:'btnrow frbtns'}, addB, add, del, left, right), el('p', {class:'note'}, freeAdd ? '건반을 누르면 이 차례에 음이 더해지거나 빠져 (최대 5음)' : '건반을 차례대로 쭉 누른 뒤, 1번 칩을 누르고 손가락 번호를 쭉 누르면 돼 (누를 때마다 다음 차례로)'));
 }
 let slotSel = 0, slotOct = null;
 function slotSet(d, patch){ if (bS) return; const k = JSON.parse(JSON.stringify(curSlots())); k[d] = Object.assign({}, k[d], patch); if (!bcfg.slotsBy) bcfg.slotsBy = {}; bcfg.slotsBy[bcfg.pat] = k; save(); }
@@ -1216,7 +1216,7 @@ function renderSlotEd(){
     b.addEventListener('click', () => { slotSet(slotSel, {f}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); }); return b; }));
   const used = {}; sl.forEach((x, d) => { (used[x.m] = used[x.m] || []).push(d); });
   const marks = {}; for (const m of Object.keys(used)){ const u = used[m]; marks[m] = {lab:u.map(d => d + 1).join(','), f:sl[u[0]].f, sel:u.includes(slotSel)}; }
-  const kb = kbPick(slotOct, marks, m => { slotSet(slotSel, {m}); renderBatrSet(); renderBatr(); });
+  const kb = kbPick(slotOct, marks, m => { slotSet(slotSel, {m}); slotSel = Math.min(4, slotSel + 1); renderBatrSet(); renderBatr(); });
   const nav = kbNav(() => slotOct, v => { slotOct = v; renderSlotEd(); });
   host.replaceChildren(chips, nav, kb, fbar);
 }
