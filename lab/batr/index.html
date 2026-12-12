@@ -231,7 +231,8 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .bask{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:2px solid var(--accent);border-radius:12px}
 .btn.small{padding:4px 10px;font-size:13px}
 .bh{color:var(--muted)}
-#vBatr .staff{flex:1 1 auto;min-height:0}
+#vBatr .staff{flex:1 1 auto;min-height:200px;max-height:none}
+#vBatr .seqrow{display:none}   /* v0.09: 칩 줄은 악보와 겹쳐서 빼고 악보를 크게 */
 .blims input{width:76px}
 .dirgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:520px;margin:4px 0 10px}
 .dirgrid .h{font-size:13px;color:var(--muted);text-align:center;align-self:center}.dirgrid .x{text-align:center;color:var(--muted)}
@@ -787,7 +788,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 8;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 9;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
