@@ -794,7 +794,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 17;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 18;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -922,7 +922,7 @@ function batrThumb(){ const ts = batrThumbs(); if (ts.includes(bcfg.thumb)) retu
 const limOf = d => bcfg.limEach ? (bcfg.lim[d] || 0) : (bcfg.limAll || 0);   // v0.10: Threshold — 앞 손가락과 엮은 방향별 기준은 쓰지 않는다
 const batrLim = (a, b) => b == null ? 0 : isChordLab(b) ? Math.max(0, ...labF(b).map(limOf)) : limOf(b);   // 동시 누르기는 그 손가락들 기준 중 가장 느린 것
 const fmtMin = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + pad2(s % 60); };
-function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, warn:0, B:[], C:[], improve:false, ev:[], pend:[], nf:bcfg.nf, sound:bcfg.sound, voice:!bcfg.sound && bcfg.voice, midi:!bcfg.sound && !bcfg.voice && bcfg.midi, vel:{}, cut:0, vExp:'p', pressT:{}, hist:[], ov:{}, hold:{}, pat:patStr(), stage:bcfg.pat, steps:batrSteps(), stepKeys:batrStepKeys(), slots:JSON.parse(JSON.stringify(curSlots())), seqM:batrSeqM(), pressF:{}, spread:{n:0, s:0, max:0}, thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
+function bFresh(){ return {id:'b' + Date.now(), t0:Date.now(), phase:'play', rest:0, rests:[], longBreaks:0, pos:0, lastT:null, lastF:null, trans:{}, fing:{}, vol:{}, warn:0, B:[], C:[], improve:false, ev:[], pend:[], nf:bcfg.nf, sound:bcfg.sound, voice:!bcfg.sound && bcfg.voice, midi:!bcfg.sound && !bcfg.voice && bcfg.midi, vel:{}, cut:0, vExp:'p', pressT:{}, hist:[], ov:{}, hold:{}, pat:patStr(), stage:bcfg.pat, steps:batrSteps(), stepKeys:batrStepKeys(), slots:JSON.parse(JSON.stringify(curSlots())), seqM:batrSeqM(), pressF:{}, spread:{n:0, s:0, max:0}, thumb:batrThumb(), keys:curKeys(), hand:bcfg.hand, pq:{n:0, s:0, q:0}}; }
 async function batrStart(){
   if (chordClash().length){ bWarn = '같은 손가락이 한 차례에 두 음을 맡은 곳이 있어(' + chordClash().join(', ') + '). 설정에서 음 1~5의 손가락을 바꿔 줘.'; renderBatr(); return; }
   if (bcfg.sound && hasChord()){ bWarn = '동시 누르기 패턴은 소리 모드로는 못 알아들어. 무음 모드로 해 줘.'; renderBatr(); return; }
@@ -1074,6 +1074,7 @@ function batrJudge(ev, nf){
   /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
   bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs), nf ? [nf.drop, nf.tPk, nf.regrow, nf.lift] : null);   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
   if (!ok || echo){ if (!ev.weak && !echo){ bHeard = noteKo(m) + '(으)로 안 들렸어 — 무시'; bS.missM = m; } renderBatrHeard(); return; }
+  if (!isChordLab(f) && Number.isFinite(ev.db)){ const V = bS.vol[f] || (bS.vol[f] = {n:0, sum:0, sq:0}); V.n++; V.sum += ev.db; V.sq += ev.db * ev.db; }   // v0.18: 손가락별 소리 크기(상대 dB)
   batrAdvance(f, m, ev.t * 1000);
 }
 function batrAdvance(f, m, tms){
@@ -1113,9 +1114,13 @@ function batrEnd(){
   for (const k of Object.keys(bS.ov || {})){ const x = bS.ov[k]; (trans[k] || (trans[k] = {n:0, iki:null, min:null, warn:0})).ov = Math.round(x.s / x.n); trans[k].osd = bSd(x.n, x.s, x.q); trans[k].omin = Math.round(x.min); trans[k].ovN = x.n; }
   const hold = {}; for (const k of Object.keys(bS.hold || {})){ const x = bS.hold[k]; hold[k] = Math.round(x.s / x.n); }
   let on = 0, os = 0, oq = 0; for (const x of Object.values(bS.ov || {})){ on += x.n; os += x.s; oq += x.q; }
+  /* v0.18: 소리 크기 — 손가락별 평균을 그 세션 손가락 평균들의 평균과 비교(d). 폰 위치·약음 페달로 전체가 오르내려도 손가락 사이 차이는 남는다 */
+  const vol = {}, vk = Object.keys(bS.vol || {}).filter(k => bS.vol[k].n >= 3);
+  if (vk.length){ const mean = k => bS.vol[k].sum / bS.vol[k].n, base = vk.reduce((s, k) => s + mean(k), 0) / vk.length;
+    for (const k of vk){ const x = bS.vol[k]; vol[k] = {n:x.n, db:Math.round(mean(k) * 10) / 10, d:Math.round((mean(k) - base) * 10) / 10, sd:Math.round((bSd(x.n, x.sum, x.sq) || 0) * 10) / 10}; } }
   for (const k of Object.keys(bS.fing)){ const x = bS.fing[k]; fing[k] = {n:x.n, iki:Math.round(x.sum / x.n), sd:bSd(x.n, x.sum, x.sq)}; }
   const rec = {id:bS.id, ts:bS.t0, v:APP_V, src:'batr-app', hand:bS.hand, tol:B_TOL, pAll:{mean:bS.pq.n ? Math.round(bS.pq.s / bS.pq.n) : null, sd:bSd(bS.pq.n, bS.pq.s, bS.pq.q)}, sound:bS.sound, voice:!!bS.voice, midi:!!bS.midi, oAll:bS.voice || bS.midi ? {mean:on ? Math.round(os / on) : null, sd:bSd(on, os, oq)} : undefined, hold:bS.voice || bS.midi ? hold : undefined, vel:bS.midi ? Object.fromEntries(Object.entries(bS.vel).map(([k, x]) => [k, Math.round(x.s / x.n)])) : undefined, cut:bS.midi ? bS.cut : undefined, pat:bS.pat, stage:bS.stage, steps:bS.steps, slots:bS.slots, seqM:bS.seqM, spread:bS.spread.n ? {mean:Math.round(bS.spread.s / bS.spread.n), max:Math.round(bS.spread.max), n:bS.spread.n} : undefined, thumb:bS.thumb, keys:bS.keys, dur, active:Math.round(bS.active / 1000), rest:Math.round(bS.rest / 1000), rests:bS.rests.length, restMax:bS.rests.length ? Math.max(...bS.rests) : 0, restOver25:bS.rests.filter(x => x > 25).length, longBreaks:bS.longBreaks,
-    full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, lim:Object.fromEntries([1,2,3,4,5].map(d => [d, limOf(d)])), dir:{}};
+    full:dur >= 45 * 60, notes:bS.pos, cycles:bS.cycles || 0, warn:bS.warn, improve:null, trans, fing, vol, lim:Object.fromEntries([1,2,3,4,5].map(d => [d, limOf(d)])), dir:{}};
   if (dur >= 60){ batrSessions.push(rec); save(); rawPut({app:'batr-piano-batr-raw', src:'batr-app', id:rec.id, ts:rec.ts, v:APP_V, lfsTpl:bS.sound ? (() => { const o = {}; for (let i = 0; i < tlfs.length; i++) if (tlfs[i]) o[cfg.lo + i] = tlfs[i].map(vecPack); return o; })() : undefined, lfsGrid:{lo:LFS_LO, hi:LFS_HI, perSemitone:LFS_R}, hand:rec.hand, sound:rec.sound, voice:rec.voice, midi:rec.midi, pat:rec.pat, keys:rec.keys, ev:bS.ev,
     fmt:'m=[m, 세션ms, MIDI 시각ms, 1누름/0뗌, 건반번호, 세기] · x=[x, 세션ms, 소리시각s, k부딪힘/v목소리, 꼭대기→끝 하락dB, 꼭대기 시각ms, 다시 커짐dB, 시작 전보다 남은 dB] 잡음으로 거른 것 · n 끝=[…, 가운데값, 소리 모양, 거르기 수치] · n 끝의 두 값=[받은 방식(0 음 판정, 1 레가토 규칙, 2 음량 증가), 음량 증가 dB] · v=[v, 세션ms, 목소리 시각ms, p누름/r뗌, 손가락, dB] · u=되돌리기 · n=[n, 세션ms, 소리시각s, 차례, 기대 건반, 받음(1/0), 닮음%, 가장 닮은 건반, 새 판정, dB, 여림, 새소리몫, 음량변화] · r=[r, 세션ms, 쉰 시간ms](음 없이 기준보다 오래) · s=넘어감'}); }
   vTap = null; bS = null; bWarn = dur >= 60 ? (rec.full ? '세션 끝 — ' + Math.round(dur / 60) + '분, 45분을 채웠어.' : '세션 끝 — ' + Math.round(dur / 60) + '분. 45분이 안 된 세션으로 표시했어.') : '1분이 안 돼서 기록하지 않았어.';
@@ -1267,14 +1272,18 @@ function renderBatrLog(){
   const days = Object.keys(byDay).sort().slice(-30);
   const b1 = el('div', {class:'blk'}, el('h3', null, '날짜별 BATR 연습 시간 (분)'), el('div', {class:'chart', id:'chBDay'}));
   const b2 = el('div', {class:'blk'}, el('h3', null, '손가락별 평균 간격 (그 손가락에 닿기까지, 소리·목소리 모드 세션)'), el('div', {class:'legend', id:'bFLeg'}), el('div', {class:'chart', id:'chBF'}));
-  host.append(b1, b2);
+  const b3 = el('div', {class:'blk'}, el('h3', null, '손가락별 소리 크기 (그 세션 평균과의 차이 dB — 0보다 아래면 다른 손가락보다 약하게)'), el('div', {class:'legend', id:'bVLeg'}), el('div', {class:'chart', id:'chBV'}));
+  host.append(b1, b2, b3);
   lineChart($('chBDay'), [{name:'분', color:'var(--accent)', values:days.map(k => Math.round(byDay[k]))}], days.map(k => k.slice(5)), '', {join:true});
   const rsS = rs.filter(r => (r.sound || r.voice || r.midi) && Object.keys(r.fing || {}).length), lg = $('bFLeg');
   const ser = [1,2,3,4,5].map(d => ({name:FINGER[FKEY[d]], color:'var(--f-' + FKEY[d] + ')', values:rsS.map(r => r.fing[d] ? r.fing[d].iki : null)})).filter(x => x.values.some(v => v != null));
   for (const x of ser){ const i = el('i'); i.style.background = x.color; lg.append(el('span', null, i, x.name)); }
   lineChart($('chBF'), ser, rsS.map(r => fmtDate(r.ts)), '소리 모드 세션을 마치면 쌓여.', {join:true});
-  const t = el('table'), hr = el('tr'); ['그래프','세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','겹침 평균±편차','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
-  for (const r of bVisAll().slice().reverse().slice(0, 60)){ const hb = el('button', {type:'button', class:'btn small' + (r.hide ? '' : ' ghost')}, r.hide ? '넣기' : '빼기'); hb.addEventListener('click', () => { if (bS) return; r.hide = !r.hide; if (!r.hide) delete r.hide; save(); renderBatrLog(); }); t.append(el('tr', r.hide ? {class:'hidrow'} : null, el('td', null, hb), ...[fmtDate(r.ts), r.sound ? '소리' : r.voice ? '목소리' : r.midi ? 'MIDI' : '무음', (PAT_KO[r.stage] ? PAT_KO[r.stage] + ' ' : '') + r.pat, Math.round(r.dur / 60) + '분', r.sound || r.voice || r.midi ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound || r.voice || r.midi ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound || r.voice || r.midi ? msd(r.pAll) : '–', r.voice || r.midi ? msd(r.oAll) : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v)))); }
+  { const rv = rs.filter(r => r.vol && Object.keys(r.vol).length), vser = [1,2,3,4,5].map(d => ({name:FINGER[FKEY[d]], color:'var(--f-' + FKEY[d] + ')', values:rv.map(r => r.vol[d] ? r.vol[d].d : null)})).filter(x => x.values.some(v => v != null)), vl = $('bVLeg');
+    for (const x of vser){ const i = el('i'); i.style.background = x.color; vl.append(el('span', null, i, x.name)); }
+    lineChart($('chBV'), vser, rv.map(r => fmtDate(r.ts)), 'v0.18부터 소리 모드 세션을 마치면 쌓여.', {unit:'dB', neg:true, minSpan:2, dec:true, join:true}); }
+  const t = el('table'), hr = el('tr'); ['그래프','세션','방식','패턴','전체','연습/쉼','45분','쉼 횟수·최장·25초 넘김','간격 평균±편차','소리 크기 차(손가락별 dB)','경고','개선 느낌'].forEach(h => hr.append(el('th', null, h))); t.append(hr);
+  for (const r of bVisAll().slice().reverse().slice(0, 60)){ const hb = el('button', {type:'button', class:'btn small' + (r.hide ? '' : ' ghost')}, r.hide ? '넣기' : '빼기'); hb.addEventListener('click', () => { if (bS) return; r.hide = !r.hide; if (!r.hide) delete r.hide; save(); renderBatrLog(); }); t.append(el('tr', r.hide ? {class:'hidrow'} : null, el('td', null, hb), ...[fmtDate(r.ts), r.sound ? '소리' : r.voice ? '목소리' : r.midi ? 'MIDI' : '무음', (PAT_KO[r.stage] ? PAT_KO[r.stage] + ' ' : '') + r.pat, Math.round(r.dur / 60) + '분', r.sound || r.voice || r.midi ? Math.round(r.active / 60) + '/' + Math.round(r.rest / 60) + '분' : '–', r.full ? '✓' : '–', r.sound || r.voice || r.midi ? r.rests + '·' + r.restMax + '초·' + (r.restOver25 || 0) + (r.longBreaks ? ' (10분 넘는 끊김 ' + r.longBreaks + ')' : '') : '–', r.sound || r.voice || r.midi ? msd(r.pAll) : '–', r.vol && Object.keys(r.vol).length ? Object.keys(r.vol).sort().map(k => k + ':' + (r.vol[k].d > 0 ? '+' : '') + r.vol[k].d).join(' ') : '–', String(r.warn), r.improve === true ? 'O' : ['O','X','?'].includes(r.improve) ? r.improve : '–'].map(v => el('td', null, v)))); }
   // 전환별(마지막 세션)
   const last = vis.filter(r => (r.sound || r.voice || r.midi) && Object.keys(r.trans || {}).length).slice(-1)[0];
   host.append(el('div', {class:'blk'}, el('h3', null, '세션 목록'), el('div', {class:'scroll'}, t)));
