@@ -794,7 +794,7 @@ function judgeNew(lfs, sets, ei, prevs){
 <script>
 (function(){
 "use strict";
-const APP_V = 19;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
+const APP_V = 20;   // 새 앱(BATR 피아노) v0.01부터. 옛 피아노 앱(v0.30까지)에서 갈라져 나옴   // 화면에는 v0.02처럼 0.01 단위로 보인다. 세션마다 찍힌다
 const $ = id => document.getElementById(id);
 
 /* ───────── BATR 연습 모드(v0.16부터) ─────────
@@ -1074,7 +1074,7 @@ function batrJudge(ev, nf){
   /* v0.26: 음량으로 받기(v0.24)와 한 타건 시간(v0.25)은 뺐다 — 세게 치면 한 타건이 여러 음으로 잡히고, 시간 창은 빨라지면 다시 문제가 된다. 음 판정만 느슨하게 */
   bLog('n', Date.now() - bS.t0, +ev.t.toFixed(3), bS.pos, m, ok && !echo ? 1 : 0, Math.round(se * 100), cfg.lo + best, jn.kind, +ev.db.toFixed(1), ev.weak ? 1 : 0, +ev.fresh.toFixed(2), +ev.drop.toFixed(1), leg, +(ev.rise || 0).toFixed(1), Math.round(med * 100), vecPack(lfs), nf ? [nf.drop, nf.tPk, nf.regrow, nf.lift] : null);   // v0.27: 소리 모양(LFS)도 남긴다 — 실제 잡음·목소리로 판정을 맞추려고
   if (!ok || echo){ if (!ev.weak && !echo){ bHeard = noteKo(m) + '(으)로 안 들렸어 — 무시'; bS.missM = m; } renderBatrHeard(); return; }
-  if (Number.isFinite(ev.db)){ const A = bS.vAll || (bS.vAll = {n:0, sum:0}); bS.lastVol = A.n ? ev.db - A.sum / A.n : 0; A.n++; A.sum += ev.db; }   // v0.19: 칠 때마다 크기 — 그 세션 지금까지 평균과의 차이
+  if (Number.isFinite(ev.db)){ const A = bS.vAll || (bS.vAll = {n:0, sum:0}); bS.lastVol = ev.db + 100; A.n++; A.sum += ev.db; }   // v0.20: 칠 때마다 크기 — 절대 크기(dB)에 100을 더해 양수로 보인다
   if (!isChordLab(f) && Number.isFinite(ev.db)){ const V = bS.vol[f] || (bS.vol[f] = {n:0, sum:0, sq:0}); V.n++; V.sum += ev.db; V.sq += ev.db * ev.db; }   // v0.18: 손가락별 소리 크기(상대 dB)
   batrAdvance(f, m, ev.t * 1000);
 }
@@ -1148,7 +1148,7 @@ function renderBatrClock(){
 }
 function renderBatrHeard(){ const h = $('bHeard'); if (h) h.textContent = bHeard ? '· 들림: ' + bHeard : '';
   const rb = $('bRecal'); if (rb){ const m = bS && bS.sound && bS.recal == null ? bS.missM : null; rb.hidden = m == null; if (m != null) rb.textContent = noteKo(m) + ' 소리 다시 저장'; }
-  const sp = $('bSpeed'); if (sp){ const li = bS && bS.lastIv; const lr = bS && bS.lastVol != null ? Math.round(bS.lastVol * 10) / 10 : null, lv = lr != null ? ' · ' + (lr > 0 ? '+' : '') + (lr === 0 ? '0.0' : lr.toFixed(1)) + 'dB' : ''; sp.textContent = li ? fmtMs(li.iv) + ' · ' + Math.round(60000 / li.iv) + '회/분' + lv : lv.slice(3); sp.classList.toggle('bad', !!(li && li.bad)); } }
+  const sp = $('bSpeed'); if (sp){ const li = bS && bS.lastIv; const lv = bS && bS.lastVol != null ? ' · 크기 ' + Math.max(0, Math.round(bS.lastVol)) : ''; sp.textContent = li ? fmtMs(li.iv) + ' · ' + Math.round(60000 / li.iv) + '회/분' + lv : lv.slice(3); sp.classList.toggle('bad', !!(li && li.bad)); } }
 function batrRecal(){ if (!bS || bS.missM == null) return; bS.recal = bS.missM; bS.rc = {hits:[], rej:{}, lastT:-1}; bHeard = noteKo(bS.recal) + ' 건반을 보통 세기로 ' + CAL_N + '번 눌러 줘'; renderBatrHeard(); }
 function renderBatr(){
   if (!$('vBatr')) return;
